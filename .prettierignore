@@ -7,3 +7,5 @@ package-lock.json
 playwright-report
 test-results
 *.md
+# RFC 8785 test vectors are compared byte for byte; formatting them would break the test.
+tests/fixtures/rfc8785
