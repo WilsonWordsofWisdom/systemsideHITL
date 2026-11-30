@@ -369,6 +369,23 @@ describe("tickets through the guard", () => {
     ]);
   });
 
+  it("refuses a request it can't canonicalise, without hashing it or creating a ticket (HGK CORE-5)", async () => {
+    const s = await session();
+    const id = await completeDraft();
+    // readBody passes JSON strings through, so a lone surrogate reaches the guard.
+    const body = JSON.parse('{"declaration":"on","note":"\\ud800"}') as Record<string, string>;
+    await expect(hitlGuard(input(s, { resourceId: id, body }))).rejects.toMatchObject({
+      code: "invalid_input",
+    });
+    const tickets = await db
+      .select()
+      .from(hitlTickets)
+      .where(eq(hitlTickets.requestingSessionId, s.id));
+    expect(tickets).toHaveLength(0);
+    const rows = await logsFor(s.id);
+    expect(rows.map((r) => [r.outcome, r.reason])).toEqual([["blocked", "non_canonical"]]);
+  });
+
   it("rate limits ticket creation per user without creating more tickets (T9, FR23)", async () => {
     const s = await session();
     for (let i = 0; i < TICKET_USER_LIMIT.max; i++) {

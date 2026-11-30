@@ -1,6 +1,12 @@
 // Approval hash (FR17, control T1): canonical JSON, per-action volatile fields, snapshot binding.
 import { describe, expect, it } from "vitest";
-import { VOLATILE_FIELDS, canonicalJson, payloadHash, stripVolatile } from "@/lib/hitl/hash";
+import {
+  CanonicalJsonError,
+  VOLATILE_FIELDS,
+  canonicalJson,
+  payloadHash,
+  stripVolatile,
+} from "@/lib/hitl/hash";
 import { getPolicy } from "@/lib/hitl/policy";
 
 const base = {
@@ -22,6 +28,20 @@ describe("canonicalJson", () => {
 
   it("drops undefined members", () => {
     expect(canonicalJson({ a: undefined, b: 1 })).toBe('{"b":1}');
+  });
+});
+
+describe("payloadHash refuses what it can't canonicalise (HGK CORE-5)", () => {
+  it("a non-finite number is refused, not hashed as null", () => {
+    const body = JSON.parse('{"declaration":"on","amount":1e999}') as Record<string, unknown>;
+    expect(() => payloadHash({ ...base, body })).toThrow(CanonicalJsonError);
+    expect(() => payloadHash({ ...base, body: { declaration: "on", amount: null } })).not.toThrow();
+  });
+
+  it("a lone surrogate in the snapshot", () => {
+    expect(() => payloadHash({ ...base, snapshot: { title: "\ud83d" } })).toThrow(
+      CanonicalJsonError,
+    );
   });
 });
 
