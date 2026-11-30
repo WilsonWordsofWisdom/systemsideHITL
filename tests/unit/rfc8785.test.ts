@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { canonicalJson } from "@/lib/hitl/hash";
+import { CanonicalJsonError, canonicalJson } from "@/lib/hitl/hash";
 
 const dir = fileURLToPath(new URL("../fixtures/rfc8785/", import.meta.url));
 const read = (file: string) => readFileSync(`${dir}${file}`, "utf8");
@@ -14,14 +14,6 @@ function fromHex(hex: string) {
   view.setBigUint64(0, BigInt(`0x${hex}`));
   return view.getFloat64(0);
 }
-
-// Known differences from RFC 8785, logged as decisions in the HITL Gate Kit
-// (docs/decisions.md, K2 step 6). it.fails passes while canonicalJson still
-// differs; when a fix lands these tests fail, and the marker is removed.
-// - NaN and Infinity become null instead of being refused. Infinity is reachable:
-//   JSON.parse("1e999") is Infinity, so it hashes the same as null.
-// - Lone surrogates are escaped instead of being refused (no collision).
-const knownDifference = it.fails;
 
 interface NumberSample {
   ieee754: string;
@@ -47,18 +39,18 @@ describe("RFC 8785 Appendix B numbers", () => {
   }
 
   for (const s of samples.filter((x) => x.expected === null)) {
-    knownDifference(`${s.ieee754} (${s.note.replace(/\s*\(\d\)$/, "")}) is refused`, () => {
-      expect(() => canonicalJson(fromHex(s.ieee754))).toThrow();
+    it(`${s.ieee754} (${s.note.replace(/\s*\(\d\)$/, "")}) is refused`, () => {
+      expect(() => canonicalJson(fromHex(s.ieee754))).toThrow(CanonicalJsonError);
     });
   }
 });
 
 describe("RFC 8785 input that must be refused", () => {
-  knownDifference("a lone surrogate in a string", () => {
-    expect(() => canonicalJson("\ud800")).toThrow();
+  it("a lone surrogate in a string", () => {
+    expect(() => canonicalJson("\ud800")).toThrow(CanonicalJsonError);
   });
 
-  knownDifference("a lone surrogate in a member name", () => {
-    expect(() => canonicalJson({ "\udc00": 1 })).toThrow();
+  it("a lone surrogate in a member name", () => {
+    expect(() => canonicalJson({ "\udc00": 1 })).toThrow(CanonicalJsonError);
   });
 });

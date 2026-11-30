@@ -15,7 +15,8 @@ import {
   type Classification,
   type ClassifierConfig,
 } from "./classifier";
-import { payloadHash, stripVolatile } from "./hash";
+import { JourneyError } from "../journey/service";
+import { CanonicalJsonError, payloadHash, stripVolatile } from "./hash";
 import { requestClassifierInput } from "./inputs";
 import { getPolicy, type Decision, type Policy } from "./policy";
 import { buildSnapshot } from "./snapshot";
@@ -301,12 +302,20 @@ export async function hitlGuard(
     throw err;
   }
   const { snapshot, preview } = built;
-  const hash = payloadHash({
-    action: input.action,
-    resourceId: input.resourceId,
-    body: input.body,
-    snapshot,
-  });
+  let hash: string;
+  try {
+    hash = payloadHash({
+      action: input.action,
+      resourceId: input.resourceId,
+      body: input.body,
+      snapshot,
+    });
+  } catch (err) {
+    if (!(err instanceof CanonicalJsonError)) throw err;
+    // A request that can't be canonicalised is refused, never hashed (HGK CORE-5).
+    await log({ outcome: "blocked", reason: "non_canonical" });
+    throw new JourneyError("invalid_input", "The request contains a value that can't be approved.");
+  }
 
   // Poppy check 3. A current revision runs only once the account holder has
   // approved with a passkey; before that the agent's approval is declined.

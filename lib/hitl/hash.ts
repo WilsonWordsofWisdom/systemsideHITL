@@ -2,13 +2,30 @@
 // action, the resource, the request body and a snapshot of the stored resource.
 import { sha256Hex } from "../auth/crypto";
 
-// Canonical JSON: object keys sorted at every level, undefined members dropped.
+// Input RFC 8785 (JCS) and I-JSON don't allow is refused rather than hashed
+// (HGK CORE-5; decision 2026-11-29). NaN and Infinity would otherwise serialise
+// as null, so {"amount": 1e999} would hash the same as {"amount": null}.
+export class CanonicalJsonError extends Error {}
+
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+function checkString(text: string) {
+  if (LONE_SURROGATE.test(text)) throw new CanonicalJsonError("lone surrogate");
+}
+
+// Canonical JSON (RFC 8785): object keys sorted at every level by UTF-16 code
+// units, undefined members dropped; non-finite numbers and lone surrogates throw.
 export function canonicalJson(value: unknown): string {
+  if (typeof value === "number" && !Number.isFinite(value)) {
+    throw new CanonicalJsonError("non-finite number");
+  }
+  if (typeof value === "string") checkString(value);
   if (value === null || typeof value !== "object") return JSON.stringify(value ?? null);
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   const entries = Object.entries(value as Record<string, unknown>)
     .filter(([, v]) => v !== undefined)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const [k] of entries) checkString(k);
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
 }
 
