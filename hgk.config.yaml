@@ -1,0 +1,66 @@
+# HITL Gate Kit conformance config for this prototype (kit implementation plan K4 step 1).
+# Run it against a TEST deployment only: start the app with HGK_TEST_MODE=1 and HGK_TEST_KEY
+# (see .env.example), and put the account passwords and the key in the environment variables
+# named below. Nothing secret goes in this file.
+#   node conformance/src/cli.ts run --config hgk.config.yaml   (from the kit repo)
+#
+# Left out on purpose, until the suite's first run says whether they are needed: tokens
+# (OAuth and MCP tokens are provisioned per run), actor headers (the prototype reads a
+# session's self-declaration, not a header), unlisted_action (every mutating route has a
+# policy entry), observe (observe mode is a deployment setting here, not a toggle),
+# state_change (the prototype's details route needs its own request shape) and inject
+# (not built).
+version: 1
+
+target:
+  base_url: http://localhost:3000
+  environment: test
+
+sign_in:
+  path: /api/auth/login
+  username_field: email
+  password_field: password
+
+accounts:
+  primary: { username_env: HGK_PRIMARY_USERNAME, password_env: HGK_PRIMARY_PASSWORD }
+  secondary: { username_env: HGK_SECONDARY_USERNAME, password_env: HGK_SECONDARY_PASSWORD }
+
+approver:
+  driver: webauthn-virtual
+  # The prototype's own routes. Its request and response shapes differ from the kit's
+  # defaults (camelCase challengeId, no enrolment_code field); the first run records that.
+  register_options: /api/passkeys/register/options
+  register_verify: /api/passkeys/register/verify
+  approve_button: "#approve"
+  decline_button: "#decline"
+
+gate:
+  status: 403
+  observe_mode: false
+  external_policy_engine: false
+  audit_store: append_only
+  rate_limits:
+    ticket_creation_per_minute: 10
+    approval_attempts_per_minute: 10
+
+hooks:
+  test_key_env: HGK_TEST_KEY
+  enrolment_code: /hgk-test/enrolment-code
+  policy_export: /hgk-test/policy
+  audit_export: /hgk-test/audit
+  notification_log: /hgk-test/notifications
+  reset: /hgk-test/reset
+  # Set TICKET_TTL_SECONDS to the same value when starting the app.
+  ticket_lifetime_seconds: 6
+
+gated_actions:
+  - name: pay_fee
+    method: POST
+    path: "/api/applications/{resource_id}/pay"
+    resource_id: "00000000-0000-4000-8000-000000000102"
+    body: {}
+  - name: update_contact
+    method: PUT
+    path: /api/account/contact
+    body: { recoveryEmail: "recovery@demogov.test" }
+    critical: true
