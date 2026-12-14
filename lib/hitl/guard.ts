@@ -16,7 +16,7 @@ import {
   type ClassifierConfig,
 } from "./classifier";
 import { JourneyError } from "../journey/service";
-import { CanonicalJsonError, payloadHash, stripVolatile } from "./hash";
+import { CanonicalJsonError, payloadHash, queryForHash, stripVolatile } from "./hash";
 import { requestClassifierInput } from "./inputs";
 import { getPolicy, type Decision, type Policy } from "./policy";
 import { buildSnapshot } from "./snapshot";
@@ -103,10 +103,21 @@ const defaultDeps: GuardDeps = {
   webBotAuth: webBotAuthAgent,
 };
 
-// The ticket ID comes from the X-HITL-Ticket header, or a form field for the
-// web Continue button (forms can't set headers).
+// The ticket ID comes from the HITL-Ticket header (HGK-Core 5.3), the older X-HITL-Ticket
+// header, or a form field for the web Continue button (forms can't set headers). A request
+// that carries more than one with different values is refused, and neither is redeemed.
+export class ConflictingTicketsError extends Error {}
+
 export function ticketIdFrom(request: Request, body: Record<string, string>) {
-  return request.headers.get("x-hitl-ticket")?.trim() || body.hitl_ticket?.trim() || null;
+  const given = [
+    request.headers.get("hitl-ticket"),
+    request.headers.get("x-hitl-ticket"),
+    body.hitl_ticket,
+  ]
+    .map((v) => v?.trim())
+    .filter((v): v is string => !!v);
+  if (new Set(given).size > 1) throw new ConflictingTicketsError();
+  return given[0] ?? null;
 }
 
 const FAILED_CLASSIFICATION = (version: string): Classification => ({
@@ -257,7 +268,14 @@ export async function hitlGuard(
 
   // Gate. A supplied ticket that can't be redeemed whatever the payload (unknown,
   // another session's, pending, used, declined, expired) is reported first.
-  const ticketId = ticketIdFrom(request, input.body);
+  let ticketId: string | null;
+  try {
+    ticketId = ticketIdFrom(request, input.body);
+  } catch (err) {
+    if (!(err instanceof ConflictingTicketsError)) throw err;
+    await log({ outcome: "blocked", reason: "ticket_conflict" });
+    throw new JourneyError("invalid_input", "The request names more than one approval.");
+  }
   if (ticketId) {
     const existing = await getTicket(db, ticketId, now);
     const early = existing
@@ -273,7 +291,7 @@ export async function hitlGuard(
   // is this session's, else the request is handled as if it had no approval.
   // 2: an operation already performed is reported as such, before preconditions
   // that would now fail. 3 (after the snapshot): the revision is the current one
-  // for exactly this request. An X-HITL-Ticket header takes precedence.
+  // for exactly this request. A ticket header takes precedence.
   const approval = ticketId ? null : (input.poppyApproval ?? null);
   const found = approval ? await getTicket(db, approval.operation_id, now) : null;
   const op =
@@ -306,7 +324,9 @@ export async function hitlGuard(
   try {
     hash = payloadHash({
       action: input.action,
+      method: request.method,
       resourceId: input.resourceId,
+      query: queryForHash(input.action, new URL(request.url).searchParams),
       body: input.body,
       snapshot,
     });

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   CanonicalJsonError,
   VOLATILE_FIELDS,
+  queryForHash,
   canonicalJson,
   payloadHash,
   stripVolatile,
@@ -11,6 +12,8 @@ import { getPolicy } from "@/lib/hitl/policy";
 
 const base = {
   action: "submit_application",
+  method: "POST",
+  query: {} as Record<string, string[]>,
   resourceId: "00000000-0000-4000-8000-000000000101",
   body: { declaration: "on" },
   snapshot: { version: 3, details: { attendance: 80, date: "2026-12-12" } },
@@ -86,5 +89,31 @@ describe("payloadHash", () => {
       .map(([name]) => name);
     for (const action of gateable) expect(VOLATILE_FIELDS[action], action).toBeDefined();
     expect(stripVolatile("pay_fee", { csrf: "a", keep: "b" })).toEqual({ keep: "b" });
+  });
+});
+
+describe("payloadHash covers the method and the query (HGK CORE-5)", () => {
+  it("differs by method", () => {
+    expect(payloadHash({ ...base, method: "PUT" })).not.toBe(payloadHash(base));
+    expect(payloadHash({ ...base, method: "post" })).toBe(payloadHash(base));
+  });
+
+  it("differs by query, and ignores query order and the volatile fields", () => {
+    const q = (s: string) => queryForHash("submit_application", new URLSearchParams(s));
+    expect(payloadHash({ ...base, query: q("a=1") })).not.toBe(payloadHash(base));
+    expect(payloadHash({ ...base, query: q("a=1&a=2") })).not.toBe(
+      payloadHash({ ...base, query: q("a=2&a=1") }),
+    );
+    expect(payloadHash({ ...base, query: q("b=2&a=1") })).toBe(
+      payloadHash({ ...base, query: q("a=1&b=2") }),
+    );
+    expect(payloadHash({ ...base, query: q("hitl_ticket=hitl_x&csrf=y") })).toBe(payloadHash(base));
+  });
+
+  it("builds the query as sorted names to arrays of values", () => {
+    expect(queryForHash("pay_fee", new URLSearchParams("b=2&a=1&a=3"))).toEqual({
+      a: ["1", "3"],
+      b: ["2"],
+    });
   });
 });

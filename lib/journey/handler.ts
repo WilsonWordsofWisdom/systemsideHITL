@@ -208,7 +208,7 @@ function guardResponse(
       if (html)
         return back(guard.reason === "rate_limited" ? "rate_limited" : `denied_${opts.action}`);
       // The guard doesn't report when the lock ends; ticket locks last lockSec (60 s).
-      return NextResponse.json(deniedBody(opts.action, guard.reason), {
+      return NextResponse.json(deniedBody(opts.action, guard.reason, TICKET_USER_LIMIT.lockSec), {
         status: guard.reason === "rate_limited" ? 429 : 403,
         headers:
           guard.reason === "rate_limited"
@@ -217,8 +217,9 @@ function guardResponse(
       });
     case "ticket_invalid":
       if (html) return back(`ticket_${guard.reason}`);
+      // An unknown ticket is 404, every other reason 409 (HGK-Core 5.2).
       return NextResponse.json(ticketInvalidBody(opts.action, guard.ticketId, guard.reason), {
-        status: 409,
+        status: guard.reason === "not_found" ? 404 : 409,
       });
   }
 }

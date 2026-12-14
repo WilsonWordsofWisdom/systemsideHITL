@@ -1,5 +1,6 @@
 // Request helpers shared by route handlers.
 import { hmacBase64Url } from "./auth/crypto";
+import { parseStrictJson } from "./hitl/strict-json";
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -32,7 +33,7 @@ export async function readBody(request: Request): Promise<Record<string, string>
   if (text.length > MAX_BODY_BYTES) throw new Error("body too large");
   const type = request.headers.get("content-type") ?? "";
   if (type.includes("application/json")) {
-    const parsed: unknown = text ? JSON.parse(text) : {};
+    const parsed: unknown = text ? parseStrictJson(text) : {};
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
     return Object.fromEntries(
       Object.entries(parsed as Record<string, unknown>).map(([k, v]) => [

@@ -36,7 +36,7 @@ test("a direct submit API call gets the requires_human_approval contract (T11)",
     status: "requires_human_approval",
     action: "submit_application",
     message_for_user: "A person must approve this step. Open the link to continue.",
-    resume: { retry_with_header: "X-HITL-Ticket" },
+    resume: { retry_with_header: "HITL-Ticket" },
   });
   expect(body.continue_url).toBe(`${ORIGIN}/approve/${body.ticket_id}`);
 
@@ -68,7 +68,7 @@ test("a made-up or unapproved ticket is rejected with a reason", async ({ page }
       data: { declaration: "on" },
     });
   const madeUp = await send(`hitl_${"A".repeat(43)}`);
-  expect(madeUp.status()).toBe(409);
+  expect(madeUp.status()).toBe(404);
   expect(await madeUp.json()).toMatchObject({ status: "ticket_invalid", reason: "not_found" });
 
   const gated = await page.request
