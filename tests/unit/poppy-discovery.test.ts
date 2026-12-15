@@ -100,16 +100,23 @@ describe("tasks endpoint", () => {
   const body = tasksResponse(ORIGIN, getPolicy());
 
   it("excludes exactly the actions the policy denies to declared agents", () => {
-    expect(excludedActions(getPolicy())).toEqual(["update_contact"]);
-    expect(body.excluded_tasks).toEqual([
-      {
-        task: "Change the recovery email or phone",
-        alternative: {
-          instructions: expect.stringContaining("The account holder changes"),
-          references: [{ type: "web", url: `${ORIGIN}/account/contact` }],
-        },
-      },
+    expect(excludedActions(getPolicy())).toEqual([
+      "recovery_change",
+      "approver_credential_add",
+      "approver_credential_remove",
     ]);
+    expect(body.excluded_tasks.map((t) => t.task)).toEqual([
+      "Change the recovery email or phone",
+      "Add a passkey that approves requests",
+      "Remove a passkey that approves requests",
+    ]);
+    expect(body.excluded_tasks[0]).toEqual({
+      task: "Change the recovery email or phone",
+      alternative: {
+        instructions: expect.stringContaining("The account holder changes"),
+        references: [{ type: "web", url: `${ORIGIN}/account/contact` }],
+      },
+    });
     expect(body.feedback).toEqual({ endpoint: `${ORIGIN}/api/poppy/feedback` });
   });
 
@@ -124,8 +131,11 @@ version: 1
 read_only: []
 actions:
   close_account: { human: gate, declared_agent: deny, suspected_agent: deny, unknown: gate }
-critical: []
-gate: { ttl_seconds: 600, methods: [passkey], human_fresh_auth_skip_seconds: 0 }
+  approver_credential_add: { human: gate, declared_agent: deny, suspected_agent: deny, unknown: gate }
+  approver_credential_remove: { human: gate, declared_agent: deny, suspected_agent: deny, unknown: gate }
+  recovery_change: { human: gate, declared_agent: deny, suspected_agent: deny, unknown: gate }
+critical: [approver_credential_add, approver_credential_remove, recovery_change]
+gate: { ttl_seconds: 600, profiles: [webauthn] }
 `);
     expect(() => tasksResponse(ORIGIN, policy)).toThrow(/close_account/);
   });

@@ -28,7 +28,7 @@ export function gatedBody(ticket: Ticket, appOrigin: string) {
 }
 
 const DENIED_MESSAGES: Record<string, string> = {
-  update_contact:
+  recovery_change:
     "The account holder must make this change. Recovery email and phone can't be changed by an automated assistant. The account holder can change them after signing in.",
 };
 

@@ -18,6 +18,8 @@ const row = z.strictObject({
   unknown: decision,
 });
 
+const profiles = z.array(z.enum(["webauthn", "oidc", "ciba"])).min(1);
+
 const PolicyFile = z.strictObject({
   version: z.number().int(),
   read_only: z.array(z.string()),
@@ -25,8 +27,8 @@ const PolicyFile = z.strictObject({
   critical: z.array(z.string()).default([]),
   gate: z.strictObject({
     ttl_seconds: z.number().int().min(1).max(600),
-    methods: z.array(z.enum(["passkey", "device"])).min(1),
-    human_fresh_auth_skip_seconds: z.number().int().min(0),
+    profiles,
+    action_profiles: z.record(z.string(), profiles).optional(),
   }),
 });
 
@@ -38,7 +40,18 @@ export interface Policy {
   isCritical(action: string): boolean;
   // True when the action is listed (as read-only or with a row).
   isListed(action: string): boolean;
+  // The approver profiles that may approve this action (APR-11).
+  profilesFor(action: string): string[];
 }
+
+// Reserved actions every policy lists as critical, never allowed (HGK-Policy 1.2, POL-1).
+export const RESERVED_ACTIONS = [
+  "approver_credential_add",
+  "approver_credential_remove",
+  "recovery_change",
+] as const;
+
+const STRICTNESS: Record<Decision, number> = { allow: 0, gate: 1, deny: 2 };
 
 export function parsePolicy(text: string): Policy {
   const data = PolicyFile.parse(parse(text));
@@ -47,6 +60,25 @@ export function parsePolicy(text: string): Policy {
   }
   for (const name of data.critical) {
     if (!data.actions[name]) throw new Error(`critical action ${name} has no policy row`);
+  }
+  // POL-1: start-up refuses a policy that lets any class off more lightly than `unknown`
+  // (actor classes come from evidence an agent can forge), or that omits or allows a
+  // reserved action.
+  for (const [name, entry] of Object.entries(data.actions)) {
+    for (const actor of ["human", "declared_agent", "suspected_agent"] as const) {
+      if (STRICTNESS[entry[actor]] < STRICTNESS[entry.unknown]) {
+        throw new Error(`${name}: ${actor} is looser than unknown (POL-1)`);
+      }
+    }
+  }
+  for (const name of RESERVED_ACTIONS) {
+    const entry = data.actions[name];
+    if (!entry) throw new Error(`reserved action ${name} is missing from actions (POL-1)`);
+    if (!data.critical.includes(name))
+      throw new Error(`reserved action ${name} is not critical (POL-1)`);
+    if (ACTOR_CLASSES.some((actor) => entry[actor] === "allow")) {
+      throw new Error(`reserved action ${name} may not be allowed to any actor class (POL-1)`);
+    }
   }
   const readOnly = new Set(data.read_only);
   return {
@@ -59,6 +91,7 @@ export function parsePolicy(text: string): Policy {
     },
     isCritical: (action) => data.critical.includes(action),
     isListed: (action) => readOnly.has(action) || action in data.actions,
+    profilesFor: (action) => data.gate.action_profiles?.[action] ?? data.gate.profiles,
   };
 }
 

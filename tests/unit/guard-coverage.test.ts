@@ -86,16 +86,22 @@ describe("every mutating route is guarded", () => {
   });
 });
 
+// Reserved actions (HGK-Policy 1.2) that the policy lists before their routes are gated. The
+// passkey routes get gated in K4 step 3.4 (HGK-Approver APR-9); remove this list then.
+const RESERVED_WITHOUT_ROUTE = new Set(["approver_credential_add", "approver_credential_remove"]);
+
 describe("policy and routes agree", () => {
   it("every action in the policy is used by a route", () => {
     const used = new Set(routes.flatMap((r) => r.actions));
     for (const action of Object.keys(getPolicy().data.actions)) {
+      if (RESERVED_WITHOUT_ROUTE.has(action)) continue;
       expect(used.has(action), `${action} is in the policy but no route uses it`).toBe(true);
     }
   });
 
   it("every action the policy can gate has a resource snapshot builder", () => {
     for (const [action, row] of Object.entries(getPolicy().data.actions)) {
+      if (RESERVED_WITHOUT_ROUTE.has(action)) continue;
       if (Object.values(row).includes("gate")) expect(hasSnapshot(action), action).toBe(true);
     }
   });

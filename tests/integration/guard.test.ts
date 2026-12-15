@@ -131,7 +131,7 @@ describe("decisions", () => {
   it("denies update_contact for a declared agent with the policy reason", async () => {
     const s = await session({ declaredAgent: true, loginActorClass: "declared_agent" });
     const g = await hitlGuard(
-      input(s, { action: "update_contact", body: { phone: "+1 555 0100" } }),
+      input(s, { action: "recovery_change", body: { phone: "+1 555 0100" } }),
     );
     expect(g).toMatchObject({ kind: "denied", reason: "policy" });
     const [row] = await logsFor(s.id);
@@ -189,7 +189,7 @@ describe("decisions", () => {
     const calls: Partial<GuardInput>[] = [
       { action: "submit_application", resourceId: draft },
       { action: "pay_fee", resourceId: SUBMITTED_APP, body: {} },
-      { action: "update_contact", body: { phone: "+1 555 0100" } },
+      { action: "recovery_change", body: { phone: "+1 555 0100" } },
       { action: "delete_application", resourceId: draft, body: {} },
     ];
     for (const c of calls) {
@@ -216,7 +216,7 @@ describe("decisions", () => {
       .insert(clientSignals)
       .values({ sessionId: s.id, payload: { webdriver: true, untrusted: 4 } });
     const g = await hitlGuard(
-      input(s, { action: "update_contact", body: { phone: "+1 555 0100" } }),
+      input(s, { action: "recovery_change", body: { phone: "+1 555 0100" } }),
     );
     expect(g.actor.class).toBe("suspected_agent");
     expect(g.kind).toBe("denied");
@@ -252,7 +252,7 @@ describe("fail closed (C3)", () => {
   it("a classifier error denies critical actions", async () => {
     const s = await session();
     const g = await hitlGuard(
-      input(s, { action: "update_contact", body: { phone: "+1 555 0100" } }),
+      input(s, { action: "recovery_change", body: { phone: "+1 555 0100" } }),
       throwing,
     );
     expect(g.kind).toBe("denied");
@@ -505,7 +505,7 @@ describe("logging (L1)", () => {
     await db.update(sessions).set({ riskState: "agent_observed" }).where(eq(sessions.id, s.id));
     const [fresh] = await db.select().from(sessions).where(eq(sessions.id, s.id));
     const g = await hitlGuard(
-      input(fresh, { action: "update_contact", body: { phone: "+1 555 0100" } }),
+      input(fresh, { action: "recovery_change", body: { phone: "+1 555 0100" } }),
     );
     expect(g.actor).toMatchObject({ class: "suspected_agent", sticky: true });
   });
@@ -535,7 +535,7 @@ describe("session handover (T10a-c, FR35-FR38)", () => {
     });
     await db.insert(clientSignals).values({ sessionId: s.id, payload: humanSnapshot });
     const contact = await hitlGuard(
-      input(s, { action: "update_contact", body: { phone: "+1 555 0100" } }),
+      input(s, { action: "recovery_change", body: { phone: "+1 555 0100" } }),
     );
     expect(contact.actor.class).toBe("human");
     expect(contact.kind).toBe("gated");
@@ -567,7 +567,7 @@ describe("session handover (T10a-c, FR35-FR38)", () => {
     await db.insert(clientSignals).values({ sessionId: s.id, payload: humanSnapshot });
     const [fresh] = await db.select().from(sessions).where(eq(sessions.id, s.id));
     const g = await hitlGuard(
-      input(fresh, { action: "update_contact", body: { phone: "+1 555 0100" } }),
+      input(fresh, { action: "recovery_change", body: { phone: "+1 555 0100" } }),
     );
     expect(g.actor).toMatchObject({ class: "suspected_agent", sticky: true });
     expect(g.kind).toBe("denied");
@@ -653,7 +653,7 @@ describe("session handover (T10a-c, FR35-FR38)", () => {
     await db.insert(clientSignals).values({ sessionId: s.id, payload: humanSnapshot });
     const g = await hitlGuard(
       input(s, {
-        action: "update_contact",
+        action: "recovery_change",
         body: { phone: "+1 555 0100" },
         headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/140.0.0.0 Safari/537.36" },
       }),

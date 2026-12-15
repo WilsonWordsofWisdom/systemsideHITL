@@ -36,7 +36,9 @@ const COMMON_VOLATILE = ["csrf", "hitl_ticket", "signals", "continue_url"];
 export const VOLATILE_FIELDS: Record<string, readonly string[]> = {
   submit_application: COMMON_VOLATILE,
   pay_fee: COMMON_VOLATILE,
-  update_contact: COMMON_VOLATILE,
+  recovery_change: COMMON_VOLATILE,
+  approver_credential_add: COMMON_VOLATILE,
+  approver_credential_remove: COMMON_VOLATILE,
   delete_application: COMMON_VOLATILE,
 };
 

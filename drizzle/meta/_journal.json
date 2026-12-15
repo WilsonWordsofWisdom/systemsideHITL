@@ -57,6 +57,13 @@
       "when": 1795772113329,
       "tag": "0007_h1_enrolment_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797319901880,
+      "tag": "0008_k4_policy_version_profiles",
+      "breakpoints": true
     }
   ]
 }

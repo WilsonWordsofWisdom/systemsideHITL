@@ -273,7 +273,7 @@ describe.each(["modern", "legacy"] as const)("tools on the %s era", (era) => {
       arguments: { phone: "+1 555 0100" },
     });
     expect(denied.isError).toBe(true);
-    expect(body(denied)).toMatchObject({ status: "denied", action: "update_contact" });
+    expect(body(denied)).toMatchObject({ status: "denied", action: "recovery_change" });
 
     const missing = await client.callTool({
       name: "get_application",

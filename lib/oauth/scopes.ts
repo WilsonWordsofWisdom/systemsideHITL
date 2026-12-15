@@ -34,7 +34,7 @@ const SCOPE_ACTIONS: Record<string, string[]> = {
   payments: ["pay_fee"],
 };
 
-// The scope a policy action needs. update_contact has none: no scope offered to
+// The scope a policy action needs. recovery_change has none: no scope offered to
 // agents reaches it, and the policy denies it to agents anyway.
 export function scopeForAction(action: string): string | null {
   for (const [scope, actions] of Object.entries(SCOPE_ACTIONS)) {

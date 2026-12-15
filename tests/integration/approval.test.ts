@@ -53,6 +53,8 @@ async function ticket(hash = "hash-1"): Promise<Ticket> {
       actor: { class: "suspected_agent" },
       sessionId: requester,
       ttlSeconds: 600,
+      policyVersion: 2,
+      allowedProfiles: ["webauthn"],
     },
     t0,
   );

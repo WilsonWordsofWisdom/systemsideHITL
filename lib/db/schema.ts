@@ -168,6 +168,11 @@ export const hitlTickets = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    // The policy's version and the approver profiles it allowed for this action when the
+    // ticket was made; approval is checked against them, so a later policy change or a
+    // downgrade to a weaker profile can't approve it (HGK APR-11).
+    policyVersion: integer("policy_version"),
+    allowedProfiles: jsonb("allowed_profiles").$type<string[]>(),
   },
   (t) => [index("hitl_tickets_user_state_idx").on(t.userId, t.state)],
 ).enableRLS();

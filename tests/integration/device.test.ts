@@ -29,6 +29,8 @@ async function ticket(userId: string, resourceId: string, when: Date, ttlSeconds
     actor: { class: "suspected_agent" },
     sessionId: session.id,
     ttlSeconds,
+    policyVersion: 2,
+    allowedProfiles: ["webauthn"],
   };
   return (await requestTicket(db, r, when)).ticket;
 }

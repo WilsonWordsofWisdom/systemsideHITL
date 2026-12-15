@@ -8,7 +8,7 @@ import { z } from "zod";
 import { appConfig } from "@/lib/app";
 import { fromBase64Url } from "@/lib/auth/webauthn";
 import { passkeys } from "@/lib/db/schema";
-import { approvalRefusal, checkApprovalChallenge } from "@/lib/hitl/approval";
+import { approvalRefusal, checkApprovalChallenge, profileAllowed } from "@/lib/hitl/approval";
 import { approveContext } from "@/lib/hitl/approve-request";
 import { approveTicket } from "@/lib/hitl/tickets";
 
@@ -36,6 +36,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/hitl/[ticke
   if (approvalRefusal(ticket, approver.user.id, now)) {
     return refuse(409, ticket.state === "pending" ? "expired" : ticket.state);
   }
+
+  // The approval method's profile must be one the ticket allowed when it was made (APR-11).
+  if (!profileAllowed(ticket, "passkey")) return refuse(403, "profile_not_allowed");
 
   const challenge = await checkApprovalChallenge(
     db,

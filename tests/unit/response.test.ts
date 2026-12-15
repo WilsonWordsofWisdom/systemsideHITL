@@ -54,7 +54,7 @@ describe("agent-visible messages", () => {
   ];
   const messages = [
     GATED_MESSAGE,
-    deniedBody("update_contact", "policy").message_for_user,
+    deniedBody("recovery_change", "policy").message_for_user,
     deniedBody("delete_application", "policy").message_for_user,
     deniedBody("pay_fee", "rate_limited").message_for_user,
     ...reasons.map((r) => ticketInvalidBody("pay_fee", "hitl_x", r).message_for_user),

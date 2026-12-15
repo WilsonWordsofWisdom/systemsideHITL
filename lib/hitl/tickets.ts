@@ -26,6 +26,8 @@ export interface TicketRequest {
   sessionId: string | null;
   clientId?: string | null;
   ttlSeconds: number;
+  policyVersion: number;
+  allowedProfiles: string[];
 }
 
 // Marks a pending ticket past its expiry as expired. Returns the fresh row.
@@ -101,6 +103,8 @@ export async function requestTicket(
       requestedByActor: req.actor,
       requestingSessionId: req.sessionId,
       requestingClientId: req.clientId ?? null,
+      policyVersion: req.policyVersion,
+      allowedProfiles: req.allowedProfiles,
       createdAt: now,
       expiresAt: new Date(now.getTime() + req.ttlSeconds * 1000),
     })

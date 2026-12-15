@@ -98,6 +98,36 @@ test("the account holder approves with a passkey and the retry executes once (T3
   }
 });
 
+test("a ticket records the policy version and profiles, and a passkey can't approve one that excludes webauthn (APR-11)", async ({
+  page,
+}) => {
+  await addAuthenticator(page);
+  await enrolPasskey(page);
+  const { ticket } = await gatedSubmit(page);
+  const sql = testDb();
+  try {
+    const [made] =
+      await sql`select policy_version, allowed_profiles from hitl_tickets where id = ${ticket}`;
+    expect(made).toMatchObject({ policy_version: 2, allowed_profiles: ["webauthn"] });
+    // As if the policy had allowed only another profile when the ticket was made.
+    await sql`update hitl_tickets set allowed_profiles = '["oidc"]'::jsonb where id = ${ticket}`;
+  } finally {
+    await sql.end();
+  }
+  await page.goto(`/approve/${ticket}`);
+  await page.getByRole("button", { name: "Approve with passkey" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+  expect(await state(page, ticket)).toBe("pending");
+  const sql2 = testDb();
+  try {
+    const [row] = await sql2`select outcome, reason from request_log
+      where path_or_tool = ${`/api/hitl/${ticket}/approve`} order by ts desc limit 1`;
+    expect(row).toMatchObject({ outcome: "blocked", reason: "profile_not_allowed" });
+  } finally {
+    await sql2.end();
+  }
+});
+
 test("the bot can't approve its own ticket without the account holder's passkey (T4)", async ({
   page,
 }) => {
