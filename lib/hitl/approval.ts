@@ -21,7 +21,17 @@ export function approvalChallengeBytes(ticketId: string, payloadHash: string, no
 }
 
 export type ApprovalRefusal =
-  "wrong_account" | "not_pending" | "bad_challenge" | "challenge_mismatch";
+  "wrong_account" | "not_pending" | "bad_challenge" | "challenge_mismatch" | "profile_not_allowed";
+
+// The approver profile each approval method belongs to. A passkey on this device and one on
+// the person's phone are both WebAuthn.
+export const PROFILE_OF_METHOD = { passkey: "webauthn", device: "webauthn" } as const;
+
+// Whether the ticket, as it was made, allows approving with this method (APR-11). Tickets made
+// before profiles were recorded had no list and allowed what the service then offered.
+export function profileAllowed(ticket: Ticket, method: keyof typeof PROFILE_OF_METHOD) {
+  return (ticket.allowedProfiles ?? ["webauthn"]).includes(PROFILE_OF_METHOD[method]);
+}
 
 // Who may approve: the ticket's own user, on a pending, unexpired ticket (W3, T3).
 export function approvalRefusal(

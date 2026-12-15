@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createSession } from "@/lib/auth/session";
 import { hitlTickets } from "@/lib/db/schema";
+import { profileAllowed } from "@/lib/hitl/approval";
 import type { AppDb } from "@/lib/db/types";
 import {
   TICKET_ID_PATTERN,
@@ -50,6 +51,8 @@ function req(over: Partial<TicketRequest> = {}): TicketRequest {
     actor: { class: "unknown" },
     sessionId: sessionA,
     ttlSeconds: 600,
+    policyVersion: 2,
+    allowedProfiles: ["webauthn"],
     ...over,
   };
 }
@@ -245,5 +248,30 @@ describe("redemption", () => {
     const failures = results.filter((x) => !x.ok);
     expect(failures).toHaveLength(9);
     for (const f of failures) expect(f).toMatchObject({ reason: "consumed" });
+  });
+});
+
+describe("tickets record the policy version and approver profiles (HGK APR-11)", () => {
+  it("stores both at creation, and profileAllowed reads them", async () => {
+    const { ticket } = await requestTicket(
+      db,
+      req({ policyVersion: 7, allowedProfiles: ["oidc"] }),
+      t0,
+    );
+    expect(ticket.policyVersion).toBe(7);
+    expect(ticket.allowedProfiles).toEqual(["oidc"]);
+    expect(profileAllowed(ticket, "passkey")).toBe(false);
+    expect(profileAllowed(ticket, "device")).toBe(false);
+  });
+
+  it("a ticket with webauthn allowed can be approved by a passkey or the phone page", async () => {
+    const { ticket } = await requestTicket(db, req(), t0);
+    expect(profileAllowed(ticket, "passkey")).toBe(true);
+    expect(profileAllowed(ticket, "device")).toBe(true);
+  });
+
+  it("an older ticket with no recorded profiles allows what the service offered then", async () => {
+    const { ticket } = await requestTicket(db, req(), t0);
+    expect(profileAllowed({ ...ticket, allowedProfiles: null }, "passkey")).toBe(true);
   });
 });

@@ -119,7 +119,7 @@ export const MCP_TOOLS = {
       "Pays the mock 50 USD fee for a submitted application. High risk: the account holder approves it with their passkey, as for submit_application.",
   },
   update_contact: {
-    action: "update_contact",
+    action: "recovery_change",
     description:
       "Changes the account's recovery email or phone. Critical risk: requests from automated assistants are refused; the account holder makes this change after signing in.",
   },

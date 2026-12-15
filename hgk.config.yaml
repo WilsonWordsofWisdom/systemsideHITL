@@ -65,7 +65,7 @@ gated_actions:
     path: "/api/applications/{resource_id}/pay"
     resource_id: "00000000-0000-4000-8000-000000000102"
     body: {}
-  - name: update_contact
+  - name: recovery_change
     method: PUT
     path: /api/account/contact
     body: { recoveryEmail: "recovery@demogov.test" }

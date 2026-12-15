@@ -47,11 +47,23 @@ export function poppyDocument(origin: string, policy: Policy) {
 // How each action an agent may not do is described, and where the person does it.
 // Declarative wording only (FR25, control P1).
 const EXCLUDED_TASK_TEXT: Record<string, { task: string; instructions: string; path: string }> = {
-  update_contact: {
+  recovery_change: {
     task: "Change the recovery email or phone",
     instructions:
       "The account holder changes the recovery email or phone on the website after signing in. Requests from automated assistants for this change are refused.",
     path: "/account/contact",
+  },
+  approver_credential_add: {
+    task: "Add a passkey that approves requests",
+    instructions:
+      "The account holder adds a passkey on the website after signing in. Requests from automated assistants for this change are refused.",
+    path: "/account/passkeys",
+  },
+  approver_credential_remove: {
+    task: "Remove a passkey that approves requests",
+    instructions:
+      "The account holder removes a passkey on the website after signing in. Requests from automated assistants for this change are refused.",
+    path: "/account/passkeys",
   },
 };
 

@@ -108,5 +108,5 @@ test("the update_contact API is denied to a suspected agent", async ({ page }) =
     data: { phone: "+1 555 0199" },
   });
   expect(res.status()).toBe(403);
-  expect(await res.json()).toMatchObject({ status: "denied", action: "update_contact" });
+  expect(await res.json()).toMatchObject({ status: "denied", action: "recovery_change" });
 });

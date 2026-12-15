@@ -77,7 +77,7 @@ const builders: Record<string, Builder> = {
     };
   },
 
-  async update_contact(db, userId, _id, body) {
+  async recovery_change(db, userId, _id, body) {
     const next = parseContact(body);
     const current = await getContact(db, userId);
     return {

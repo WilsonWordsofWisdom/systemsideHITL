@@ -151,7 +151,7 @@ test("a suspected agent can't change the recovery contact details (J03)", async 
   const before = await page.getByLabel("Recovery email").inputValue();
   await page.getByLabel("Recovery email").fill("new@example.test");
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page).toHaveURL(/\/account\/contact\?error=denied_update_contact$/);
+  await expect(page).toHaveURL(/\/account\/contact\?error=denied_recovery_change$/);
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "The account holder must make this change",
   );

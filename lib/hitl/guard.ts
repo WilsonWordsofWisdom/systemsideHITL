@@ -409,6 +409,8 @@ export async function hitlGuard(
       sessionId: session.id,
       clientId: input.mcp?.clientId ?? null,
       ttlSeconds: input.ttlSeconds,
+      policyVersion: policy.data.version,
+      allowedProfiles: policy.profilesFor(input.action),
     },
     now,
   );

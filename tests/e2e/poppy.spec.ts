@@ -92,6 +92,8 @@ test.describe("variant: POPPY=on", () => {
     expect(tasks.status()).toBe(200);
     expect((await tasks.json()).excluded_tasks.map((t: { task: string }) => t.task)).toEqual([
       "Change the recovery email or phone",
+      "Add a passkey that approves requests",
+      "Remove a passkey that approves requests",
     ]);
 
     const feedback = await request.post(`${o}/api/poppy/feedback`, {

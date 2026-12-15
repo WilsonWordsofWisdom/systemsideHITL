@@ -5,10 +5,10 @@ export async function GET() {
   return journeyRead(async ({ db, userId }) => ({ contact: await getContact(db, userId) }));
 }
 
-// update_contact (step 8): recovery email or phone. Critical; denied to agents in Phase 2.
+// recovery_change (step 8; the reserved action, HGK-Policy 1.2): recovery email or phone. Critical; denied to agents in Phase 2.
 function update(request: Request) {
   return journeyAction(request, {
-    action: "update_contact",
+    action: "recovery_change",
     errorPath: "/account/contact",
     run: async ({ db, userId, body }) => {
       const contact = await updateContact(db, userId, body);

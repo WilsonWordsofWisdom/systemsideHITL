@@ -2,7 +2,7 @@
 # Design change from the spec: there is no `default: allow`. Only actions listed
 # under `read_only` are allowed without an entry; any other unlisted action is
 # denied at runtime (control C4), and a test fails if a mutating route has no entry.
-version: 1
+version: 2
 
 read_only:
   - list_applications
@@ -17,15 +17,23 @@ actions:
   attach_document: { human: allow, declared_agent: allow, suspected_agent: allow, unknown: allow }
   submit_application: { human: gate, declared_agent: gate, suspected_agent: gate, unknown: gate }
   pay_fee: { human: gate, declared_agent: gate, suspected_agent: gate, unknown: gate }
-  update_contact: { human: gate, declared_agent: deny, suspected_agent: deny, unknown: gate }
+  # The three reserved actions (HGK-Policy 1.2): credential and recovery changes. Never allowed;
+  # approver_credential_add and _remove are gated in a later step (HGK-Approver APR-9).
+  recovery_change: { human: gate, declared_agent: deny, suspected_agent: deny, unknown: gate }
+  approver_credential_add:
+    { human: gate, declared_agent: deny, suspected_agent: deny, unknown: gate }
+  approver_credential_remove:
+    { human: gate, declared_agent: deny, suspected_agent: deny, unknown: gate }
   delete_application: { human: gate, declared_agent: gate, suspected_agent: deny, unknown: gate }
 
 # Actions where a classifier failure becomes `deny` rather than `gate` (control C3).
 critical:
-  - update_contact
+  - recovery_change
+  - approver_credential_add
+  - approver_credential_remove
 
 gate:
   ttl_seconds: 600
-  methods: [passkey, device]
-  # 0 = always gate. Kept for the spec's test variant; not used by the guard yet.
-  human_fresh_auth_skip_seconds: 0
+  # The approver profiles allowed by default (HGK-Policy 1.1). A passkey on this device or
+  # on the person's phone is the same profile.
+  profiles: [webauthn]

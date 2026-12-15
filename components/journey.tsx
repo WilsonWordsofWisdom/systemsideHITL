@@ -119,7 +119,7 @@ const ERRORS: Record<string, { title: string; body: string }> = {
   not_found: { title: "Application not found", body: "It may have been deleted." },
   too_large: { title: "That file is too large", body: "Upload a file of 2 MB or less." },
   // Guard outcomes (design.md 4.5).
-  denied_update_contact: {
+  denied_recovery_change: {
     title: "The account holder must make this change",
     body: "Recovery email and phone can't be changed by an automated assistant. The account holder can change them after signing in.",
   },

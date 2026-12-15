@@ -45,6 +45,8 @@ async function ticket(sessionId: string) {
         actor: { class: "suspected_agent", score: 70 },
         sessionId,
         ttlSeconds: 600,
+        policyVersion: 2,
+        allowedProfiles: ["webauthn"],
       },
       t0,
     )
