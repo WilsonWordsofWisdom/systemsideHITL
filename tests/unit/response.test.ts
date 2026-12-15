@@ -30,7 +30,7 @@ describe("gated body", () => {
       message_for_user: GATED_MESSAGE,
       resume: {
         poll: "/api/hitl/hitl_abc",
-        retry_with_header: "X-HITL-Ticket",
+        retry_with_header: "HITL-Ticket",
         expires_at: "2026-12-01T09:10:00.000Z",
       },
     });
@@ -84,5 +84,14 @@ describe("handoff flags (FR26, FR27)", () => {
     expect(handoffMode({ HITL_HANDOFF_MODE: "https://evil" })).toBe("panel");
     expect(autoresumeOn({})).toBe(false);
     expect(autoresumeOn({ HITL_AUTORESUME: "on" })).toBe(true);
+  });
+});
+
+describe("rate_limited body", () => {
+  it("carries retry_after in seconds (HGK-Core 5.2)", () => {
+    expect(deniedBody("pay_fee", "rate_limited", 60)).toMatchObject({
+      status: "rate_limited",
+      retry_after: 60,
+    });
   });
 });

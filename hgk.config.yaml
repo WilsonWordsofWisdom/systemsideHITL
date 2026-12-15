@@ -31,8 +31,13 @@ approver:
   # defaults (camelCase challengeId, no enrolment_code field); the first run records that.
   register_options: /api/passkeys/register/options
   register_verify: /api/passkeys/register/verify
-  approve_button: "#approve"
-  decline_button: "#decline"
+  # The approval endpoints are the prototype's own routes, and its buttons have no IDs.
+  endpoints:
+    options: /api/hitl/{ticket_id}/webauthn/options
+    approve: /api/hitl/{ticket_id}/approve
+    decline: /api/hitl/{ticket_id}/reject
+  approve_button: 'button:has-text("Approve with passkey")'
+  decline_button: 'button:has-text("Decline")'
 
 gate:
   status: 403
@@ -50,8 +55,9 @@ hooks:
   audit_export: /hgk-test/audit
   notification_log: /hgk-test/notifications
   reset: /hgk-test/reset
-  # Set TICKET_TTL_SECONDS to the same value when starting the app.
-  ticket_lifetime_seconds: 6
+  # Set TICKET_TTL_SECONDS to the same value when starting the app. Approving through a real
+  # browser page takes longer than a few seconds.
+  ticket_lifetime_seconds: 20
 
 gated_actions:
   - name: pay_fee

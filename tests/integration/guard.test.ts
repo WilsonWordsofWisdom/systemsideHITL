@@ -291,6 +291,66 @@ describe("tickets through the guard", () => {
     expect(replay).toMatchObject({ kind: "ticket_invalid", reason: "consumed" });
   });
 
+  it("accepts the HITL-Ticket header, and X-HITL-Ticket alongside it when the values agree", async () => {
+    const s = await session();
+    const id = await completeDraft();
+    const g = await hitlGuard(input(s, { resourceId: id }));
+    if (g.kind !== "gated") throw new Error("expected gated");
+    await approveTicket(db, g.ticket.id, { method: "passkey", meta: {} });
+    const retry = await hitlGuard(
+      input(s, {
+        resourceId: id,
+        headers: { "hitl-ticket": g.ticket.id, "x-hitl-ticket": g.ticket.id },
+      }),
+    );
+    expect(retry.kind).toBe("ok");
+  });
+
+  it("refuses a request naming two different tickets and redeems neither (HGK-Core 5.3)", async () => {
+    const s = await session();
+    const id = await completeDraft();
+    const g = await hitlGuard(input(s, { resourceId: id }));
+    if (g.kind !== "gated") throw new Error("expected gated");
+    await approveTicket(db, g.ticket.id, { method: "passkey", meta: {} });
+    const both = input(s, {
+      resourceId: id,
+      headers: { "hitl-ticket": g.ticket.id, "x-hitl-ticket": "hitl_other" },
+    });
+    await expect(hitlGuard(both)).rejects.toThrow(/more than one approval/);
+    await expect(
+      hitlGuard(
+        input(s, {
+          resourceId: id,
+          body: { declaration: "on", hitl_ticket: "hitl_other" },
+          headers: { "hitl-ticket": g.ticket.id },
+        }),
+      ),
+    ).rejects.toThrow(/more than one approval/);
+    // The approved ticket is still unused.
+    const ok = await hitlGuard(
+      input(s, { resourceId: id, headers: { "hitl-ticket": g.ticket.id } }),
+    );
+    expect(ok.kind).toBe("ok");
+  });
+
+  it("a ticket approved for one query string isn't redeemable with another (HGK CORE-5)", async () => {
+    const s = await session();
+    const id = await completeDraft();
+    const at = (query: string, headers: Record<string, string> = {}) =>
+      input(s, {
+        resourceId: id,
+        request: new Request(`${ORIGIN}/api/applications/x/submit${query}`, {
+          method: "POST",
+          headers: { ...BROWSER_HEADERS, ...headers },
+        }),
+      });
+    const g = await hitlGuard(at("?a=1"));
+    if (g.kind !== "gated") throw new Error("expected gated");
+    await approveTicket(db, g.ticket.id, { method: "passkey", meta: {} });
+    const other = await hitlGuard(at("", { "hitl-ticket": g.ticket.id }));
+    expect(other).toMatchObject({ kind: "ticket_invalid", reason: "payload_mismatch" });
+  });
+
   it("accepts the ticket from the form field too", async () => {
     const s = await session();
     const id = await completeDraft();

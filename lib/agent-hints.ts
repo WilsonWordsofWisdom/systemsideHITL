@@ -42,7 +42,7 @@ A step that needs the account holder returns a response with \`status: "requires
 - \`continue_url\`: the approval page for the account holder, who approves there with their passkey (or on the phone page at \`/device/<user id>\`).
 - \`message_for_user\`: a sentence that can be shown to the account holder.
 - \`resume.poll\`: \`GET /api/hitl/<ticket_id>\` returns the ticket state: \`pending\`, \`approved\`, \`rejected\`, \`expired\` or \`consumed\`.
-- \`resume.retry_with_header\`: once the ticket is \`approved\`, the same request sent again with the \`X-HITL-Ticket: <ticket_id>\` header is carried out once.
+- \`resume.retry_with_header\`: once the ticket is \`approved\`, the same request sent again with the \`HITL-Ticket: <ticket_id>\` header (\`X-HITL-Ticket\` is also accepted) is carried out once.
 
 A ticket covers exactly the request that created it, lasts at most 10 minutes, works once, and belongs to the session that requested it. A passkey prompt on the approval page is answered by the account holder's own device.
 

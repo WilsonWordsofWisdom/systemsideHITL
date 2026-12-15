@@ -1,5 +1,6 @@
-// Approval hash (FR17, control T1): SHA-256 of canonical JSON covering the
-// action, the resource, the request body and a snapshot of the stored resource.
+// Approval hash (FR17, control T1): SHA-256 of canonical JSON covering the method, the
+// action (the route), the resource, the query, the request body and a snapshot of the
+// stored resource (HGK CORE-5, spec section 6).
 import { sha256Hex } from "../auth/crypto";
 
 // Input RFC 8785 (JCS) and I-JSON don't allow is refused rather than hashed
@@ -44,16 +45,30 @@ export function stripVolatile(action: string, body: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(body).filter(([k]) => !drop.has(k)));
 }
 
+// The query as an object of sorted names to arrays of values, without the volatile fields.
+export function queryForHash(action: string, params: URLSearchParams) {
+  const drop = new Set(VOLATILE_FIELDS[action] ?? COMMON_VOLATILE);
+  const query: Record<string, string[]> = {};
+  for (const name of [...new Set(params.keys())].filter((k) => !drop.has(k)).sort()) {
+    query[name] = params.getAll(name);
+  }
+  return query;
+}
+
 export function payloadHash(input: {
   action: string;
+  method: string;
   resourceId: string | null;
+  query: Record<string, string[]>;
   body: Record<string, unknown>;
   snapshot: unknown;
 }): string {
   return sha256Hex(
     canonicalJson({
       action: input.action,
+      method: input.method.toUpperCase(),
       resourceId: input.resourceId,
+      query: input.query,
       body: stripVolatile(input.action, input.body),
       snapshot: sha256Hex(canonicalJson(input.snapshot ?? null)),
     }),

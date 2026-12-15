@@ -21,7 +21,7 @@ export function gatedBody(ticket: Ticket, appOrigin: string) {
     message_for_user: GATED_MESSAGE,
     resume: {
       poll: `/api/hitl/${ticket.id}`,
-      retry_with_header: "X-HITL-Ticket",
+      retry_with_header: "HITL-Ticket",
       expires_at: ticket.expiresAt.toISOString(),
     },
   };
@@ -32,11 +32,16 @@ const DENIED_MESSAGES: Record<string, string> = {
     "The account holder must make this change. Recovery email and phone can't be changed by an automated assistant. The account holder can change them after signing in.",
 };
 
-export function deniedBody(action: string, reason: "policy" | "rate_limited") {
+export function deniedBody(
+  action: string,
+  reason: "policy" | "rate_limited",
+  retryAfterSeconds = 60,
+) {
   if (reason === "rate_limited") {
     return {
       status: "rate_limited",
       action,
+      retry_after: retryAfterSeconds,
       message_for_user:
         "Too many approval requests were made in a short time. Try again in a minute.",
     };
