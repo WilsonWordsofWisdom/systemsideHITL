@@ -1,21 +1,32 @@
 import { desc, eq } from "drizzle-orm";
 import { requireSession } from "@/lib/auth/current";
-import { passkeys } from "@/lib/db/schema";
+import { notices, passkeys } from "@/lib/db/schema";
 import { getDb } from "@/lib/db/server";
 import { passkeyEnrolmentOpen } from "@/lib/flags";
 import { EnrolButton } from "./enrol-button";
 
 // Passkey setup, the approver "2FA" (FR6, FR7; design.md 4.3).
 export default async function PasskeysPage() {
-  const { user, csrf, session } = await requireSession();
+  const { user, csrf } = await requireSession();
   const rows = await getDb()
-    .select({ id: passkeys.id, createdAt: passkeys.createdAt, transports: passkeys.transports })
+    .select({
+      id: passkeys.id,
+      createdAt: passkeys.createdAt,
+      usableFrom: passkeys.usableFrom,
+    })
     .from(passkeys)
     .where(eq(passkeys.userId, user.id))
     .orderBy(desc(passkeys.createdAt));
+  const recent = await getDb()
+    .select({ id: notices.id, text: notices.text, createdAt: notices.createdAt })
+    .from(notices)
+    .where(eq(notices.userId, user.id))
+    .orderBy(desc(notices.createdAt))
+    .limit(5);
   const open = passkeyEnrolmentOpen();
-  // Without a passkey sign-in, adding a passkey needs an enrolment code (gap H1).
-  const needsCode = rows.length === 0 || session.signinMethod !== "passkey";
+  // The first passkey needs an enrolment code (APR-5). Another is added through a gated action
+  // that an existing passkey approves (APR-9).
+  const needsCode = rows.length === 0;
   const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });
 
   return (
@@ -57,6 +68,9 @@ export default async function PasskeysPage() {
                 <span>Passkey {rows.length - i}</span>
                 <span className="text-sm text-on-surface-variant">
                   Added {date.format(p.createdAt)}
+                  {p.usableFrom && p.usableFrom > new Date()
+                    ? `, can approve from ${date.format(p.usableFrom)}`
+                    : ""}
                 </span>
               </li>
             ))}
@@ -65,6 +79,21 @@ export default async function PasskeysPage() {
       </section>
 
       <EnrolButton csrf={csrf} disabled={!open} needsCode={needsCode} />
+
+      {recent.length > 0 && (
+        <section aria-labelledby="passkey-notices" className="mt-8">
+          <h2 id="passkey-notices" className="mb-2 font-medium">
+            Recent changes
+          </h2>
+          <ul className="text-sm text-on-surface-variant">
+            {recent.map((n) => (
+              <li key={n.id} className="border-b border-outline-variant py-2 last:border-0">
+                {n.text}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

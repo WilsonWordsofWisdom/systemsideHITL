@@ -108,7 +108,7 @@ test("a ticket records the policy version and profiles, and a passkey can't appr
   try {
     const [made] =
       await sql`select policy_version, allowed_profiles from hitl_tickets where id = ${ticket}`;
-    expect(made).toMatchObject({ policy_version: 3, allowed_profiles: ["webauthn"] });
+    expect(made).toMatchObject({ policy_version: 5, allowed_profiles: ["webauthn"] });
     // As if the policy had allowed only another profile when the ticket was made.
     await sql`update hitl_tickets set allowed_profiles = '["oidc"]'::jsonb where id = ${ticket}`;
   } finally {
@@ -123,6 +123,34 @@ test("a ticket records the policy version and profiles, and a passkey can't appr
     const [row] = await sql2`select outcome, reason from request_log
       where path_or_tool = ${`/api/hitl/${ticket}/approve`} order by ts desc limit 1`;
     expect(row).toMatchObject({ outcome: "blocked", reason: "profile_not_allowed" });
+  } finally {
+    await sql2.end();
+  }
+});
+
+test("a passkey with no trusted attestation can't approve a critical action (APR-8)", async ({
+  page,
+}) => {
+  // Test mode is off here, so the suite's test attestation key isn't trusted.
+  await addAuthenticator(page);
+  await enrolPasskey(page);
+  const { ticket } = await gatedSubmit(page);
+  const sql = testDb();
+  try {
+    // As if the request were for a critical action.
+    await sql`update hitl_tickets set action = 'recovery_change' where id = ${ticket}`;
+  } finally {
+    await sql.end();
+  }
+  await page.goto(`/approve/${ticket}`);
+  await page.getByRole("button", { name: "Approve with passkey" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+  expect(await state(page, ticket)).toBe("pending");
+  const sql2 = testDb();
+  try {
+    const [row] = await sql2`select outcome, reason from request_log
+      where path_or_tool = ${`/api/hitl/${ticket}/approve`} order by ts desc limit 1`;
+    expect(row).toMatchObject({ outcome: "blocked", reason: "not_attested" });
   } finally {
     await sql2.end();
   }
@@ -168,7 +196,7 @@ test("a challenge issued for one ticket can't approve another (W2)", async ({ pa
     .then((r) => r.json());
   const res = await page.request.post(`/api/hitl/${b.ticket}/approve`, {
     headers,
-    data: { challengeId: options.challengeId, response: { id: "x", type: "public-key" } },
+    data: { challenge_id: options.challenge_id, response: { id: "x", type: "public-key" } },
   });
   expect(res.status()).toBe(400);
   expect(await res.json()).toMatchObject({ reason: "challenge_mismatch" });

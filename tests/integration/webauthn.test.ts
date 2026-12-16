@@ -61,18 +61,8 @@ describe("enrolmentAllowed", () => {
   it("needs a code for a first passkey after a password sign-in (H1)", () => {
     expect(enrolmentAllowed(rule)).toEqual({ ok: false, reason: "code_required" });
   });
-  it("needs a passkey sign-in, or a code, to add another passkey (H1)", () => {
-    expect(enrolmentAllowed({ ...rule, hasPasskeys: true })).toEqual({
-      ok: false,
-      reason: "passkey_signin_required",
-    });
-    expect(
-      enrolmentAllowed({
-        ...rule,
-        hasPasskeys: true,
-        session: { ...session, signinMethod: "passkey" },
-      }),
-    ).toEqual({ ok: true, via: "passkey" });
+  it("lets an account with a passkey start adding another, to be approved by an existing one (APR-9)", () => {
+    expect(enrolmentAllowed({ ...rule, hasPasskeys: true })).toEqual({ ok: true, via: "approval" });
   });
   it("refuses while enrolment is closed, even with a code (J12)", () => {
     expect(enrolmentAllowed({ ...rule, open: false, validCode: true })).toEqual({

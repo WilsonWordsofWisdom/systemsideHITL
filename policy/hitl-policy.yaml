@@ -2,7 +2,7 @@
 # Design change from the spec: there is no `default: allow`. Only actions listed
 # under `read_only` are allowed without an entry; any other unlisted action is
 # denied at runtime (control C4), and a test fails if a mutating route has no entry.
-version: 3
+version: 5
 
 read_only:
   - list_applications
@@ -18,7 +18,7 @@ actions:
   submit_application: { human: gate, declared_agent: gate, suspected_agent: gate, unknown: gate }
   pay_fee: { human: gate, declared_agent: gate, suspected_agent: gate, unknown: gate }
   # The three reserved actions (HGK-Policy 1.2): credential and recovery changes. Never allowed;
-  # approver_credential_add and _remove are gated in a later step (HGK-Approver APR-9).
+  # approver_credential_add and _remove are gated critical actions (HGK-Approver APR-9).
   recovery_change: { human: gate, declared_agent: deny, suspected_agent: deny, unknown: gate }
   approver_credential_add:
     { human: gate, declared_agent: deny, suspected_agent: deny, unknown: gate }
@@ -37,6 +37,15 @@ gate:
   # The approver profiles allowed by default (HGK-Policy 1.1). A passkey on this device or
   # on the person's phone is the same profile.
   profiles: [webauthn]
+  # attestation_trust_anchors: the authenticator models trusted to approve critical actions
+  #   (HGK-Approver APR-8). Each entry is { name, public_key_pem }: the public key of that
+  #   model's attestation certificate. Empty means none is trusted, so no passkey can approve a
+  #   critical action. The HGK suite's test key is trusted in test mode only and is never listed.
+  attestation_trust_anchors: []
+  # credential_cooling_off_seconds: how long a passkey added through the gated
+  #   approver_credential_add action waits before it can approve (the kit recommends 24 hours,
+  #   86400). 0 turns the wait off. The first passkey, enrolled with a code, can approve at once.
+  credential_cooling_off_seconds: 86400
   # Approval-fatigue limits (HGK-Approver APR-7). Change them to suit your system.
   # max_pending: most pending requests per account, 1 to 5 (the kit recommends 3). A request
   #   over it creates no ticket and gets a rate_limited response.

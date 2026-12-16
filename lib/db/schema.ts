@@ -72,6 +72,12 @@ export const passkeys = pgTable(
     // Attestation data kept for the enrolment audit (control W7).
     aaguid: text("aaguid"),
     attestationFormat: text("attestation_format"),
+    // The attestation certificate's public key (base64url SPKI), or null when the registration
+    // had no certificate chain. Checked against the trust anchors at each critical approval (APR-8).
+    attestationKey: text("attestation_key"),
+    // A passkey added through the gated approver_credential_add action can't approve until
+    // this time (the cooling-off period, APR-9). Null: it can approve at once (the first one).
+    usableFrom: timestamp("usable_from", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index("passkeys_user_idx").on(t.userId)],
@@ -271,6 +277,24 @@ export const passkeyEnrolmentCodes = pgTable(
     usedAt: timestamp("used_at", { withTimezone: true }),
   },
   (t) => [index("passkey_enrolment_codes_user_idx").on(t.userId)],
+).enableRLS();
+
+// Notices to the account holder about changes to their approver credentials (APR-9). The demo
+// sends no email or text: a notice is recorded here and shown on the account's Passkeys page.
+export const notices = pgTable(
+  "notices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    channel: text("channel").notNull(),
+    // What changed, when and on which device; never a sign-in link.
+    text: text("text").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("notices_user_idx").on(t.userId)],
 ).enableRLS();
 
 // Test runs and their ground truth, set by the tester in the console (FR16,

@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { appConfig } from "@/lib/app";
 import { passkeys } from "@/lib/db/schema";
-import { approvalRefusal, issueApprovalChallenge } from "@/lib/hitl/approval";
+import { approvalRefusal, credentialUsable, issueApprovalChallenge } from "@/lib/hitl/approval";
 import { approveContext } from "@/lib/hitl/approve-request";
 
 // WebAuthn options for approving one ticket. The challenge is bound to the ticket
@@ -22,9 +22,14 @@ export async function POST(
     return NextResponse.json({ error: "not_pending", state: ticket.state }, { status: 409 });
   }
   const creds = await db
-    .select({ id: passkeys.credentialId, transports: passkeys.transports })
+    .select({
+      id: passkeys.credentialId,
+      transports: passkeys.transports,
+      usableFrom: passkeys.usableFrom,
+    })
     .from(passkeys)
-    .where(eq(passkeys.userId, approver.user.id));
+    .where(eq(passkeys.userId, approver.user.id))
+    .then((rows) => rows.filter((c) => credentialUsable(c, now)));
   if (creds.length === 0) {
     await record("blocked", "no_passkey");
     return NextResponse.json({ error: "no_passkey" }, { status: 409 });
@@ -45,5 +50,6 @@ export async function POST(
       transports: c.transports as AuthenticatorTransport[],
     })),
   });
-  return NextResponse.json({ options, challengeId });
+  // Field names follow the HGK contract (schemas/openapi.yaml).
+  return NextResponse.json({ options, challenge_id: challengeId });
 }

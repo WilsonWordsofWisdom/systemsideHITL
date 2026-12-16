@@ -77,10 +77,30 @@ describe("invalid policy fails to load", () => {
     ["the old gate.methods field", source.replace("profiles: [webauthn]", "methods: [passkey]")],
     ["no profiles", source.replace("profiles: [webauthn]", "profiles: []")],
     ["an unknown profile", source.replace("profiles: [webauthn]", "profiles: [passkey]")],
+    [
+      "a trust anchor without a name",
+      source.replace(
+        "attestation_trust_anchors: []",
+        "attestation_trust_anchors: [{ public_key_pem: '-----BEGIN PUBLIC KEY-----' }]",
+      ),
+    ],
   ];
   it.each(broken)("%s", (_name, text) => {
     expect(text).not.toBe(source);
     expect(() => parsePolicy(text)).toThrow();
+  });
+});
+
+describe("attestation trust anchors (APR-8)", () => {
+  it("lists none by default, and reads the ones the policy declares", () => {
+    expect(parsePolicy(source).attestationAnchors()).toEqual([]);
+    const declared = source.replace(
+      "attestation_trust_anchors: []",
+      "attestation_trust_anchors:\n    - name: key-a\n      public_key_pem: '-----BEGIN PUBLIC KEY-----'",
+    );
+    expect(parsePolicy(declared).attestationAnchors()).toEqual([
+      { name: "key-a", publicKeyPem: "-----BEGIN PUBLIC KEY-----" },
+    ]);
   });
 });
 

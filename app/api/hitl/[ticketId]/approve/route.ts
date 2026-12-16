@@ -8,12 +8,19 @@ import { z } from "zod";
 import { appConfig } from "@/lib/app";
 import { fromBase64Url } from "@/lib/auth/webauthn";
 import { passkeys } from "@/lib/db/schema";
-import { approvalRefusal, checkApprovalChallenge, profileAllowed } from "@/lib/hitl/approval";
+import {
+  approvalRefusal,
+  checkApprovalChallenge,
+  credentialUsable,
+  profileAllowed,
+} from "@/lib/hitl/approval";
 import { approveContext } from "@/lib/hitl/approve-request";
+import { activeAnchors, trustedAnchor } from "@/lib/hitl/attestation";
+import { getPolicy } from "@/lib/hitl/policy";
 import { approveTicket } from "@/lib/hitl/tickets";
 
 const Body = z.object({
-  challengeId: z.string().min(1).max(100),
+  challenge_id: z.string().min(1).max(100),
   response: z.object({ id: z.string().min(1).max(1024) }).passthrough(),
 });
 
@@ -42,7 +49,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/hitl/[ticke
 
   const challenge = await checkApprovalChallenge(
     db,
-    parsed.data.challengeId,
+    parsed.data.challenge_id,
     ticket,
     { userId: approver.user.id, sessionId: approver.session.id },
     now,
@@ -57,6 +64,16 @@ export async function POST(request: Request, ctx: RouteContext<"/api/hitl/[ticke
     )
     .limit(1);
   if (!stored) return refuse(400, "unknown_credential");
+  // A passkey added through the gated action waits out its cooling-off period first (APR-9).
+  if (!credentialUsable(stored, now)) return refuse(403, "cooling_off");
+
+  // A critical action needs a credential whose attestation matches a trust anchor now (APR-8).
+  // Credentials registered without a certificate chain, or before this check, never match.
+  const policy = getPolicy();
+  if (policy.isCritical(ticket.action)) {
+    const anchors = activeAnchors(policy.attestationAnchors());
+    if (!trustedAnchor(stored.attestationKey, anchors)) return refuse(403, "not_attested");
+  }
 
   const { appOrigin, rpId } = appConfig();
   let verification;

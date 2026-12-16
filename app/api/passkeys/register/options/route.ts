@@ -18,13 +18,13 @@ export async function POST(request: Request) {
   if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const { session, user } = auth.current;
   const db = getDb();
-  const body = (await request.json().catch(() => ({}))) as { code?: unknown };
+  const body = (await request.json().catch(() => ({}))) as { enrolment_code?: unknown };
 
   const check = await checkEnrolment(db, {
     open: passkeyEnrolmentOpen(),
     session,
     userId: user.id,
-    code: body?.code,
+    code: body?.enrolment_code,
   });
   if (!check.ok) {
     await logEvent(db, {
@@ -58,7 +58,8 @@ export async function POST(request: Request) {
     userName: user.email,
     userDisplayName: user.name,
     userID: new TextEncoder().encode(user.id),
-    attestationType: "none",
+    // Direct attestation, so critical approvals can require a trusted authenticator (APR-8).
+    attestationType: "direct",
     excludeCredentials: existing,
     // Discoverable credential so sign-in needs no username; UV always (control W1).
     authenticatorSelection: { residentKey: "required", userVerification: "required" },
@@ -71,5 +72,6 @@ export async function POST(request: Request) {
     sessionId: session.id,
     nonce: check.codeId ?? undefined,
   });
-  return NextResponse.json({ options, challengeId });
+  // Field names follow the HGK contract (schemas/openapi.yaml).
+  return NextResponse.json({ options, challenge_id: challengeId });
 }

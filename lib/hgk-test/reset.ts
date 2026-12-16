@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import {
   applications,
   hitlTickets,
+  notices,
   passkeyEnrolmentCodes,
   passkeys,
   rateLimits,
@@ -23,6 +24,7 @@ export async function resetTestAccount(db: AppDb, userId: string, scope: ResetSc
     await tx.delete(hitlTickets).where(eq(hitlTickets.userId, userId));
     await tx.delete(webauthnChallenges).where(eq(webauthnChallenges.userId, userId));
     await tx.delete(passkeyEnrolmentCodes).where(eq(passkeyEnrolmentCodes.userId, userId));
+    await tx.delete(notices).where(eq(notices.userId, userId));
     await tx.delete(rateLimits);
     if (scope === "all") await tx.delete(passkeys).where(eq(passkeys.userId, userId));
     // The data the gated actions use, as the seed has it.

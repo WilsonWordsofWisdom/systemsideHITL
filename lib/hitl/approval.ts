@@ -33,6 +33,11 @@ export function profileAllowed(ticket: Ticket, method: keyof typeof PROFILE_OF_M
   return (ticket.allowedProfiles ?? ["webauthn"]).includes(PROFILE_OF_METHOD[method]);
 }
 
+// A credential added through the gated action can't approve until its cooling-off ends (APR-9).
+export function credentialUsable(credential: { usableFrom: Date | null }, now = new Date()) {
+  return !credential.usableFrom || credential.usableFrom <= now;
+}
+
 // Who may approve: the ticket's own user, on a pending, unexpired ticket (W3, T3).
 export function approvalRefusal(
   ticket: Ticket,
