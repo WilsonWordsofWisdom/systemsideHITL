@@ -58,7 +58,8 @@ export async function POST(request: Request) {
     userName: user.email,
     userDisplayName: user.name,
     userID: new TextEncoder().encode(user.id),
-    attestationType: "none",
+    // Direct attestation, so critical approvals can require a trusted authenticator (APR-8).
+    attestationType: "direct",
     excludeCredentials: existing,
     // Discoverable credential so sign-in needs no username; UV always (control W1).
     authenticatorSelection: { residentKey: "required", userVerification: "required" },

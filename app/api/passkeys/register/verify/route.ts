@@ -5,6 +5,7 @@ import { appConfig } from "@/lib/app";
 import { requestMeta, requireJsonSession } from "@/lib/auth/request";
 import { checkEnrolment, consumeEnrolmentCode } from "@/lib/auth/enrolment-codes";
 import { consumeChallenge, enrolmentAllowed, toBase64Url } from "@/lib/auth/webauthn";
+import { attestationLeafKey } from "@/lib/hitl/attestation";
 import { passkeys } from "@/lib/db/schema";
 import { getDb } from "@/lib/db/server";
 import { passkeyEnrolmentOpen } from "@/lib/flags";
@@ -95,6 +96,9 @@ export async function POST(request: Request) {
       transports: credential.transports ?? [],
       aaguid,
       attestationFormat: fmt,
+      attestationKey: attestationLeafKey(
+        (parsed.data.response as RegistrationResponseJSON).response.attestationObject,
+      ),
     });
     return true;
   });

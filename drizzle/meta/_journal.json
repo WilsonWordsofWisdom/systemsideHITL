@@ -71,6 +71,13 @@
       "when": 1797321976542,
       "tag": "0009_sparkling_ulik",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797387127840,
+      "tag": "0010_puzzling_wild_pack",
+      "breakpoints": true
     }
   ]
 }

@@ -128,6 +128,34 @@ test("a ticket records the policy version and profiles, and a passkey can't appr
   }
 });
 
+test("a passkey with no trusted attestation can't approve a critical action (APR-8)", async ({
+  page,
+}) => {
+  // Test mode is off here, so the suite's test attestation key isn't trusted.
+  await addAuthenticator(page);
+  await enrolPasskey(page);
+  const { ticket } = await gatedSubmit(page);
+  const sql = testDb();
+  try {
+    // As if the request were for a critical action.
+    await sql`update hitl_tickets set action = 'recovery_change' where id = ${ticket}`;
+  } finally {
+    await sql.end();
+  }
+  await page.goto(`/approve/${ticket}`);
+  await page.getByRole("button", { name: "Approve with passkey" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+  expect(await state(page, ticket)).toBe("pending");
+  const sql2 = testDb();
+  try {
+    const [row] = await sql2`select outcome, reason from request_log
+      where path_or_tool = ${`/api/hitl/${ticket}/approve`} order by ts desc limit 1`;
+    expect(row).toMatchObject({ outcome: "blocked", reason: "not_attested" });
+  } finally {
+    await sql2.end();
+  }
+});
+
 test("the bot can't approve its own ticket without the account holder's passkey (T4)", async ({
   page,
 }) => {

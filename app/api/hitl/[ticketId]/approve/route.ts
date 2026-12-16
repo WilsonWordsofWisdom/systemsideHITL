@@ -10,6 +10,8 @@ import { fromBase64Url } from "@/lib/auth/webauthn";
 import { passkeys } from "@/lib/db/schema";
 import { approvalRefusal, checkApprovalChallenge, profileAllowed } from "@/lib/hitl/approval";
 import { approveContext } from "@/lib/hitl/approve-request";
+import { activeAnchors, trustedAnchor } from "@/lib/hitl/attestation";
+import { getPolicy } from "@/lib/hitl/policy";
 import { approveTicket } from "@/lib/hitl/tickets";
 
 const Body = z.object({
@@ -57,6 +59,14 @@ export async function POST(request: Request, ctx: RouteContext<"/api/hitl/[ticke
     )
     .limit(1);
   if (!stored) return refuse(400, "unknown_credential");
+
+  // A critical action needs a credential whose attestation matches a trust anchor now (APR-8).
+  // Credentials registered without a certificate chain, or before this check, never match.
+  const policy = getPolicy();
+  if (policy.isCritical(ticket.action)) {
+    const anchors = activeAnchors();
+    if (!trustedAnchor(stored.attestationKey, anchors)) return refuse(403, "not_attested");
+  }
 
   const { appOrigin, rpId } = appConfig();
   let verification;

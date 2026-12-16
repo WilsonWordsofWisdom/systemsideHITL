@@ -72,6 +72,9 @@ export const passkeys = pgTable(
     // Attestation data kept for the enrolment audit (control W7).
     aaguid: text("aaguid"),
     attestationFormat: text("attestation_format"),
+    // The attestation certificate's public key (base64url SPKI), or null when the registration
+    // had no certificate chain. Checked against the trust anchors at each critical approval (APR-8).
+    attestationKey: text("attestation_key"),
     createdAt: createdAt(),
   },
   (t) => [index("passkeys_user_idx").on(t.userId)],
