@@ -71,7 +71,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/hitl/[ticke
   // Credentials registered without a certificate chain, or before this check, never match.
   const policy = getPolicy();
   if (policy.isCritical(ticket.action)) {
-    const anchors = activeAnchors();
+    const anchors = activeAnchors(policy.attestationAnchors());
     if (!trustedAnchor(stored.attestationKey, anchors)) return refuse(403, "not_attested");
   }
 

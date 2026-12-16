@@ -15,9 +15,9 @@ describe("attestation trust (APR-8)", () => {
   };
 
   it("trusts the suite's test key only in test mode", () => {
-    expect(activeAnchors(false, [])).toEqual([]);
-    expect(activeAnchors(true, [ownAnchor])).toContain(TEST_ATTESTATION_ANCHOR);
-    expect(activeAnchors(false, [ownAnchor])).toEqual([ownAnchor]);
+    expect(activeAnchors([], false)).toEqual([]);
+    expect(activeAnchors([ownAnchor], true)).toContain(TEST_ATTESTATION_ANCHOR);
+    expect(activeAnchors([ownAnchor], false)).toEqual([ownAnchor]);
   });
 
   it("matches a stored key to an anchor, and refuses none, unknown keys and nothing stored", () => {

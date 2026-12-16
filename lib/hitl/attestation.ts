@@ -31,13 +31,9 @@ export function attestationLeafKey(attestationObject: string): string | null {
   }
 }
 
-// The authenticator models approved to approve critical actions (APR-8 item 2): the public key
-// of each model's attestation certificate. None yet: the prototype approves no hardware model.
-// Kept here, not in the policy file, because the policy schema has no field for it.
-export const ATTESTATION_TRUST_ANCHORS: TrustAnchor[] = [];
-
-// The anchors the service trusts now: the declared ones, plus the suite's test key in test mode only.
-export function activeAnchors(testMode = testModeOn(), declared = ATTESTATION_TRUST_ANCHORS) {
+// The anchors the service trusts now: the policy's (gate.attestation_trust_anchors), plus the
+// suite's test key in test mode only.
+export function activeAnchors(declared: TrustAnchor[], testMode = testModeOn()) {
   return testMode ? [...declared, TEST_ATTESTATION_ANCHOR] : declared;
 }
 

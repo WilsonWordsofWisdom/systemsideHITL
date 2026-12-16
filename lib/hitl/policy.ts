@@ -30,6 +30,16 @@ const PolicyFile = z.strictObject({
     profiles,
     action_profiles: z.record(z.string(), profiles).optional(),
     // Pending tickets allowed per user (APR-7): at most 5 at Level 2, 3 recommended.
+    // The authenticator models trusted to approve critical actions: the public key (PEM) of
+    // each model's attestation certificate (APR-8). Empty: none is trusted.
+    attestation_trust_anchors: z
+      .array(
+        z.strictObject({
+          name: z.string().min(1),
+          public_key_pem: z.string().startsWith("-----BEGIN PUBLIC KEY-----"),
+        }),
+      )
+      .optional(),
     // Wait before a newly added approver credential can approve, in seconds (APR-9).
     credential_cooling_off_seconds: z.number().int().min(0).optional(),
     max_pending: z.number().int().min(1).max(5).optional(),
@@ -49,6 +59,7 @@ export interface Policy {
   // The approver profiles that may approve this action (APR-11).
   profilesFor(action: string): string[];
   // The pending-ticket cap and the decline cool-down in force, with the defaults applied.
+  attestationAnchors(): { name: string; publicKeyPem: string }[];
   credentialCoolingOffSeconds(): number;
   maxPending(): number;
   declineCooldownSeconds(): number;
@@ -109,6 +120,11 @@ export function parsePolicy(text: string): Policy {
     isCritical: (action) => data.critical.includes(action),
     isListed: (action) => readOnly.has(action) || action in data.actions,
     profilesFor: (action) => data.gate.action_profiles?.[action] ?? data.gate.profiles,
+    attestationAnchors: () =>
+      (data.gate.attestation_trust_anchors ?? []).map((a) => ({
+        name: a.name,
+        publicKeyPem: a.public_key_pem,
+      })),
     credentialCoolingOffSeconds: () =>
       data.gate.credential_cooling_off_seconds ?? DEFAULT_CREDENTIAL_COOLING_OFF_SECONDS,
     maxPending: () => data.gate.max_pending ?? DEFAULT_MAX_PENDING,

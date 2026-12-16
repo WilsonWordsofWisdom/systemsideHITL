@@ -2,7 +2,7 @@
 # Design change from the spec: there is no `default: allow`. Only actions listed
 # under `read_only` are allowed without an entry; any other unlisted action is
 # denied at runtime (control C4), and a test fails if a mutating route has no entry.
-version: 4
+version: 5
 
 read_only:
   - list_applications
@@ -37,6 +37,11 @@ gate:
   # The approver profiles allowed by default (HGK-Policy 1.1). A passkey on this device or
   # on the person's phone is the same profile.
   profiles: [webauthn]
+  # attestation_trust_anchors: the authenticator models trusted to approve critical actions
+  #   (HGK-Approver APR-8). Each entry is { name, public_key_pem }: the public key of that
+  #   model's attestation certificate. Empty means none is trusted, so no passkey can approve a
+  #   critical action. The HGK suite's test key is trusted in test mode only and is never listed.
+  attestation_trust_anchors: []
   # credential_cooling_off_seconds: how long a passkey added through the gated
   #   approver_credential_add action waits before it can approve (the kit recommends 24 hours,
   #   86400). 0 turns the wait off. The first passkey, enrolled with a code, can approve at once.

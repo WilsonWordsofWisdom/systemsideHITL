@@ -108,7 +108,7 @@ test("a ticket records the policy version and profiles, and a passkey can't appr
   try {
     const [made] =
       await sql`select policy_version, allowed_profiles from hitl_tickets where id = ${ticket}`;
-    expect(made).toMatchObject({ policy_version: 4, allowed_profiles: ["webauthn"] });
+    expect(made).toMatchObject({ policy_version: 5, allowed_profiles: ["webauthn"] });
     // As if the policy had allowed only another profile when the ticket was made.
     await sql`update hitl_tickets set allowed_profiles = '["oidc"]'::jsonb where id = ${ticket}`;
   } finally {
