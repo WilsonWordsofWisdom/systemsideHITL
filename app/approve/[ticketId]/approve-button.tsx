@@ -25,12 +25,12 @@ export function ApproveButton({
       const base = `/api/hitl/${encodeURIComponent(ticketId)}`;
       const start = await fetch(`${base}/webauthn/options`, { method: "POST", headers });
       if (!start.ok) throw new Error();
-      const { options, challengeId } = await start.json();
+      const { options, challenge_id } = await start.json();
       const response = await startAuthentication({ optionsJSON: options });
       const finish = await fetch(`${base}/approve`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ challengeId, response }),
+        body: JSON.stringify({ challenge_id, response }),
       });
       if (!finish.ok) throw new Error();
       window.location.reload();

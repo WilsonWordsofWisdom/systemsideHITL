@@ -10,7 +10,7 @@ import { getDb } from "@/lib/db/server";
 import { passkeyEnrolmentOpen } from "@/lib/flags";
 import { logEvent } from "@/lib/log";
 
-const Body = z.object({ challengeId: z.string().min(1).max(100), response: z.unknown() });
+const Body = z.object({ challenge_id: z.string().min(1).max(100), response: z.unknown() });
 
 // Completes passkey enrolment: verifies the attestation with user verification
 // required, stores the credential, and audits the result (controls W7, W12).
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
 
-  const challenge = await consumeChallenge(db, parsed.data.challengeId, "register");
+  const challenge = await consumeChallenge(db, parsed.data.challenge_id, "register");
   if (!challenge || challenge.userId !== user.id || challenge.sessionId !== session.id) {
     await audit("blocked", "bad_challenge");
     return NextResponse.json({ error: "invalid" }, { status: 400 });
@@ -104,5 +104,5 @@ export async function POST(request: Request) {
   }
   const via = codeId ? "code" : "passkey";
   await audit("executed", "passkey_enrolled", { aaguid, attestationFormat: fmt, via });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, credential_id: credential.id });
 }

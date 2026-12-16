@@ -13,7 +13,7 @@ import { approveContext } from "@/lib/hitl/approve-request";
 import { approveTicket } from "@/lib/hitl/tickets";
 
 const Body = z.object({
-  challengeId: z.string().min(1).max(100),
+  challenge_id: z.string().min(1).max(100),
   response: z.object({ id: z.string().min(1).max(1024) }).passthrough(),
 });
 
@@ -42,7 +42,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/hitl/[ticke
 
   const challenge = await checkApprovalChallenge(
     db,
-    parsed.data.challengeId,
+    parsed.data.challenge_id,
     ticket,
     { userId: approver.user.id, sessionId: approver.session.id },
     now,

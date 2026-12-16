@@ -168,7 +168,7 @@ test("a challenge issued for one ticket can't approve another (W2)", async ({ pa
     .then((r) => r.json());
   const res = await page.request.post(`/api/hitl/${b.ticket}/approve`, {
     headers,
-    data: { challengeId: options.challengeId, response: { id: "x", type: "public-key" } },
+    data: { challenge_id: options.challenge_id, response: { id: "x", type: "public-key" } },
   });
   expect(res.status()).toBe(400);
   expect(await res.json()).toMatchObject({ reason: "challenge_mismatch" });

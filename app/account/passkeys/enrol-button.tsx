@@ -38,7 +38,10 @@ export function EnrolButton({
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     try {
-      const start = await post("/api/passkeys/register/options", needsCode ? { code } : {});
+      const start = await post(
+        "/api/passkeys/register/options",
+        needsCode ? { enrolment_code: code } : {},
+      );
       const startBody = await start.json();
       if (!start.ok) {
         setMessage({ tone: "error", text: REASONS[startBody.error] ?? "Something went wrong." });
@@ -46,7 +49,7 @@ export function EnrolButton({
       }
       const response = await startRegistration({ optionsJSON: startBody.options });
       const finish = await post("/api/passkeys/register/verify", {
-        challengeId: startBody.challengeId,
+        challenge_id: startBody.challenge_id,
         response,
       });
       if (!finish.ok) {

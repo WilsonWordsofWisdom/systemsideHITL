@@ -45,5 +45,6 @@ export async function POST(
       transports: c.transports as AuthenticatorTransport[],
     })),
   });
-  return NextResponse.json({ options, challengeId });
+  // Field names follow the HGK contract (schemas/openapi.yaml).
+  return NextResponse.json({ options, challenge_id: challengeId });
 }
