@@ -2,7 +2,7 @@
 # Design change from the spec: there is no `default: allow`. Only actions listed
 # under `read_only` are allowed without an entry; any other unlisted action is
 # denied at runtime (control C4), and a test fails if a mutating route has no entry.
-version: 2
+version: 3
 
 read_only:
   - list_applications
@@ -37,3 +37,10 @@ gate:
   # The approver profiles allowed by default (HGK-Policy 1.1). A passkey on this device or
   # on the person's phone is the same profile.
   profiles: [webauthn]
+  # Approval-fatigue limits (HGK-Approver APR-7). Change them to suit your system.
+  # max_pending: most pending requests per account, 1 to 5 (the kit recommends 3). A request
+  #   over it creates no ticket and gets a rate_limited response.
+  max_pending: 3
+  # decline_cooldown_seconds: how long new requests for an account are refused after the
+  #   person declines (the kit recommends 120). 0 turns the pause off.
+  decline_cooldown_seconds: 120

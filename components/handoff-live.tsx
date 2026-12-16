@@ -8,6 +8,7 @@ type State = "pending" | "approved" | "rejected" | "expired" | "consumed";
 export interface HandoffLiveProps {
   ticketId: string;
   summary: string;
+  confirmationCode: string | null;
   link: string;
   qrSvg: string;
   expiresAt: string;
@@ -102,6 +103,13 @@ export function HandoffLive(p: HandoffLiveProps) {
         <p className="mb-4">
           {p.summary} needs approval from the account holder with their passkey.
         </p>
+        {p.confirmationCode && (
+          <p className="mb-4">
+            Confirmation code:{" "}
+            <strong className="font-mono tracking-widest">{p.confirmationCode}</strong>. Check that
+            the approval page shows the same code.
+          </p>
+        )}
         <div className="mb-4 flex flex-wrap items-start gap-6">
           <div
             role="img"

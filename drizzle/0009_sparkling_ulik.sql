@@ -1,0 +1,1 @@
+ALTER TABLE "hitl_tickets" ADD COLUMN "confirmation_code" text;

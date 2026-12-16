@@ -31,6 +31,8 @@ async function ticket(userId: string, resourceId: string, when: Date, ttlSeconds
     ttlSeconds,
     policyVersion: 2,
     allowedProfiles: ["webauthn"],
+    maxPending: 100,
+    declineCooldownSeconds: 0,
   };
   return (await requestTicket(db, r, when)).ticket;
 }

@@ -38,7 +38,10 @@ export async function approveContext(
     response: NextResponse.json({ error }, { status, headers }),
   });
   const cfg = appConfig();
-  if (!isSameOrigin(request, cfg.appOrigin)) return fail(403, "bad_request");
+  // The approval page sends Referrer-Policy: no-referrer (APR-10), under which browsers send
+  // `Origin: null` on its own POSTs. The session-bound CSRF token below is the check then.
+  const nullOrigin = request.headers.get("origin") === "null";
+  if (!nullOrigin && !isSameOrigin(request, cfg.appOrigin)) return fail(403, "bad_request");
 
   const approver = await getApproverSession();
   if (!approver) return fail(401, "unauthenticated");

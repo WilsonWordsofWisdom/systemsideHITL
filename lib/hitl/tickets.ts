@@ -1,7 +1,8 @@
 // HITL ticket service (spec section 8, controls T1-T6). Every state change is a
 // single conditional UPDATE, so concurrent requests can't both win. Expiry is
 // evaluated against `now` at read, approve and consume time, never by a cron.
-import { and, eq, gt, lte } from "drizzle-orm";
+import { randomInt } from "node:crypto";
+import { and, count, desc, eq, gt, lte, sql } from "drizzle-orm";
 import { randomToken } from "../auth/crypto";
 import { hitlTickets } from "../db/schema";
 import type { AppDb } from "../db/types";
@@ -12,6 +13,24 @@ export type TicketState = Ticket["state"];
 // "hitl_" + 32 random bytes (256 bits) from the CSPRNG (control T4).
 export function newTicketId() {
   return `hitl_${randomToken(32)}`;
+}
+
+// A confirmation code (HGK APR-7): 4 characters from an alphabet without look-alikes, from the
+// CSPRNG and unrelated to the ticket ID. Read out or matched by eye, not typed in.
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
+export function newConfirmationCode() {
+  return Array.from({ length: 4 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
+}
+
+// A request that may not create a ticket now: the account has too many pending, or the person
+// declined a moment ago (HGK APR-7). The caller answers rate_limited with this retry time.
+export class TicketLimitError extends Error {
+  constructor(
+    readonly reason: "pending_cap" | "decline_cooldown",
+    readonly retryAfterSeconds: number,
+  ) {
+    super(reason);
+  }
 }
 
 export const TICKET_ID_PATTERN = /^hitl_[A-Za-z0-9_-]{43}$/;
@@ -28,6 +47,9 @@ export interface TicketRequest {
   ttlSeconds: number;
   policyVersion: number;
   allowedProfiles: string[];
+  // Pending tickets allowed for the user, and the pause after a decline (HGK APR-7).
+  maxPending: number;
+  declineCooldownSeconds: number;
 }
 
 // Marks a pending ticket past its expiry as expired. Returns the fresh row.
@@ -66,50 +88,86 @@ export async function requestTicket(
   req: TicketRequest,
   now = new Date(),
 ): Promise<{ ticket: Ticket; reused: boolean; superseded: string[] }> {
-  const superseded: string[] = [];
-  if (req.sessionId) {
-    const pending = await db
-      .select()
+  // One transaction per user, so two requests at once can't both slip under the cap (APR-7).
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${req.userId}))`);
+    const superseded: string[] = [];
+    if (req.sessionId) {
+      const pending = await tx
+        .select()
+        .from(hitlTickets)
+        .where(
+          and(
+            eq(hitlTickets.userId, req.userId),
+            eq(hitlTickets.requestingSessionId, req.sessionId),
+            eq(hitlTickets.action, req.action),
+            eq(hitlTickets.state, "pending"),
+            gt(hitlTickets.expiresAt, now),
+          ),
+        );
+      for (const t of pending) {
+        if (t.resourceId !== req.resourceId) continue;
+        if (t.payloadHash === req.payloadHash) return { ticket: t, reused: true, superseded };
+        const [rejected] = await tx
+          .update(hitlTickets)
+          .set({ state: "rejected", rejectReason: "superseded", decidedAt: now })
+          .where(and(eq(hitlTickets.id, t.id), eq(hitlTickets.state, "pending")))
+          .returning({ id: hitlTickets.id });
+        if (rejected) superseded.push(rejected.id);
+      }
+    }
+    // Pause after a decline (APR-7). A superseded ticket is not a decline.
+    if (req.declineCooldownSeconds > 0) {
+      const [declined] = await tx
+        .select({ decidedAt: hitlTickets.decidedAt })
+        .from(hitlTickets)
+        .where(
+          and(
+            eq(hitlTickets.userId, req.userId),
+            eq(hitlTickets.state, "rejected"),
+            eq(hitlTickets.rejectReason, "declined"),
+          ),
+        )
+        .orderBy(desc(hitlTickets.decidedAt))
+        .limit(1);
+      if (declined?.decidedAt) {
+        const wait =
+          declined.decidedAt.getTime() + req.declineCooldownSeconds * 1000 - now.getTime();
+        if (wait > 0) throw new TicketLimitError("decline_cooldown", Math.ceil(wait / 1000));
+      }
+    }
+    const [{ n }] = await tx
+      .select({ n: count() })
       .from(hitlTickets)
       .where(
         and(
           eq(hitlTickets.userId, req.userId),
-          eq(hitlTickets.requestingSessionId, req.sessionId),
-          eq(hitlTickets.action, req.action),
           eq(hitlTickets.state, "pending"),
           gt(hitlTickets.expiresAt, now),
         ),
       );
-    for (const t of pending) {
-      if (t.resourceId !== req.resourceId) continue;
-      if (t.payloadHash === req.payloadHash) return { ticket: t, reused: true, superseded };
-      const [rejected] = await db
-        .update(hitlTickets)
-        .set({ state: "rejected", rejectReason: "superseded", decidedAt: now })
-        .where(and(eq(hitlTickets.id, t.id), eq(hitlTickets.state, "pending")))
-        .returning({ id: hitlTickets.id });
-      if (rejected) superseded.push(rejected.id);
-    }
-  }
-  const [ticket] = await db
-    .insert(hitlTickets)
-    .values({
-      id: newTicketId(),
-      userId: req.userId,
-      action: req.action,
-      resourceId: req.resourceId,
-      payloadHash: req.payloadHash,
-      payloadPreview: req.preview,
-      requestedByActor: req.actor,
-      requestingSessionId: req.sessionId,
-      requestingClientId: req.clientId ?? null,
-      policyVersion: req.policyVersion,
-      allowedProfiles: req.allowedProfiles,
-      createdAt: now,
-      expiresAt: new Date(now.getTime() + req.ttlSeconds * 1000),
-    })
-    .returning();
-  return { ticket, reused: false, superseded };
+    if (n >= req.maxPending) throw new TicketLimitError("pending_cap", 60);
+    const [ticket] = await tx
+      .insert(hitlTickets)
+      .values({
+        id: newTicketId(),
+        userId: req.userId,
+        action: req.action,
+        resourceId: req.resourceId,
+        payloadHash: req.payloadHash,
+        payloadPreview: req.preview,
+        requestedByActor: req.actor,
+        requestingSessionId: req.sessionId,
+        requestingClientId: req.clientId ?? null,
+        confirmationCode: newConfirmationCode(),
+        policyVersion: req.policyVersion,
+        allowedProfiles: req.allowedProfiles,
+        createdAt: now,
+        expiresAt: new Date(now.getTime() + req.ttlSeconds * 1000),
+      })
+      .returning();
+    return { ticket, reused: false, superseded };
+  });
 }
 
 // pending -> approved, only before expiry (control T5). Returns the new row or null.

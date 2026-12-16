@@ -250,7 +250,7 @@ async function guarded(
       ? askForApproval(c, ctx, codec, g.ticket)
       : result(gatedToolBody(g.ticket, c.origin));
   }
-  if (g.kind === "denied") return result(deniedBody(action, g.reason), true);
+  if (g.kind === "denied") return result(deniedBody(action, g.reason, g.retryAfterSeconds), true);
   if (g.kind === "ticket_invalid" && g.reason === "not_approved" && elicit) {
     // Not approved yet: ask again, unless the client said the user declined or
     // cancelled the link, which falls back to the tool_result response.

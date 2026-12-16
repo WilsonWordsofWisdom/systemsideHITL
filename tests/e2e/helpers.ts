@@ -49,6 +49,9 @@ export async function resetTicketLimits() {
   const sql = testDb();
   try {
     await sql`delete from rate_limits where key like 'ticket:%'`;
+    // Pending tickets and declines from earlier tests count toward the pending cap and the
+    // pause after a decline (APR-7).
+    await sql`delete from hitl_tickets`;
   } finally {
     await sql.end();
   }

@@ -207,13 +207,12 @@ function guardResponse(
     case "denied":
       if (html)
         return back(guard.reason === "rate_limited" ? "rate_limited" : `denied_${opts.action}`);
-      // The guard doesn't report when the lock ends; ticket locks last lockSec (60 s).
-      return NextResponse.json(deniedBody(opts.action, guard.reason, TICKET_USER_LIMIT.lockSec), {
+      // A limit from the guard says when it ends; a ticket lock lasts lockSec (60 s).
+      const retryAfter = guard.retryAfterSeconds ?? TICKET_USER_LIMIT.lockSec;
+      return NextResponse.json(deniedBody(opts.action, guard.reason, retryAfter), {
         status: guard.reason === "rate_limited" ? 429 : 403,
         headers:
-          guard.reason === "rate_limited"
-            ? { "Retry-After": String(TICKET_USER_LIMIT.lockSec) }
-            : undefined,
+          guard.reason === "rate_limited" ? { "Retry-After": String(retryAfter) } : undefined,
       });
     case "ticket_invalid":
       if (html) return back(`ticket_${guard.reason}`);

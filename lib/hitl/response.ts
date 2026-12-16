@@ -17,6 +17,7 @@ export function gatedBody(ticket: Ticket, appOrigin: string) {
     status: "requires_human_approval",
     action: ticket.action,
     ticket_id: ticket.id,
+    confirmation_code: ticket.confirmationCode,
     continue_url: continueUrl(appOrigin, ticket.id),
     message_for_user: GATED_MESSAGE,
     resume: {
@@ -43,7 +44,7 @@ export function deniedBody(
       action,
       retry_after: retryAfterSeconds,
       message_for_user:
-        "Too many approval requests were made in a short time. Try again in a minute.",
+        "Too many approval requests were made, or the last one was declined. Try again later.",
     };
   }
   return {

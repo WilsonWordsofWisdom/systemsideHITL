@@ -171,6 +171,9 @@ export const hitlTickets = pgTable(
     // The policy's version and the approver profiles it allowed for this action when the
     // ticket was made; approval is checked against them, so a later policy change or a
     // downgrade to a weaker profile can't approve it (HGK APR-11).
+    // A short random code shown on the approval page and where the request was made, so the
+    // person can match them (HGK APR-7, number matching).
+    confirmationCode: text("confirmation_code"),
     policyVersion: integer("policy_version"),
     allowedProfiles: jsonb("allowed_profiles").$type<string[]>(),
   },

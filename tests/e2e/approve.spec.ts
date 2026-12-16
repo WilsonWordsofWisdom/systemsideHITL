@@ -108,7 +108,7 @@ test("a ticket records the policy version and profiles, and a passkey can't appr
   try {
     const [made] =
       await sql`select policy_version, allowed_profiles from hitl_tickets where id = ${ticket}`;
-    expect(made).toMatchObject({ policy_version: 2, allowed_profiles: ["webauthn"] });
+    expect(made).toMatchObject({ policy_version: 3, allowed_profiles: ["webauthn"] });
     // As if the policy had allowed only another profile when the ticket was made.
     await sql`update hitl_tickets set allowed_profiles = '["oidc"]'::jsonb where id = ${ticket}`;
   } finally {
@@ -186,9 +186,8 @@ test("only the ticket's own user can approve it (W3)", async ({ browser }) => {
   await signIn(other, SECOND.email);
   await expectSignedIn(other, SECOND.name);
   await other.goto(`/approve/${ticket}`);
-  await expect(other.getByRole("heading", { level: 1 })).toHaveText(
-    "This request belongs to another account",
-  );
+  // The same 404 as a ticket that doesn't exist, so the page doesn't show it exists (APR-10).
+  await expect(other.getByRole("heading", { level: 1 })).toHaveText("404");
   await expect(other.getByRole("button", { name: "Approve with passkey" })).toHaveCount(0);
   await expect(other.getByRole("main")).not.toContainText("Riverside Picnic");
   expect(await state(bot, ticket)).toBe("pending");

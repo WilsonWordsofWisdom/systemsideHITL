@@ -6,7 +6,13 @@ import { RUN_COOKIE, validRunId } from "./lib/console/run";
 // identifier is accepted; anything else is ignored. No authorisation happens here.
 export function proxy(request: NextRequest) {
   const run = validRunId(request.nextUrl.searchParams.get("run"));
-  const response = NextResponse.next();
+  // The approval page takes nothing from its query string (APR-4). Redirect to the clean
+  // URL, so the framework doesn't echo attacker-chosen text into the page's own payload.
+  const clean = request.nextUrl.pathname.startsWith("/approve/") && request.nextUrl.search !== "";
+  // Built from APP_ORIGIN, never from the request's Host header (control S7).
+  const origin = process.env.APP_ORIGIN;
+  const target = clean && origin ? new URL(request.nextUrl.pathname, origin) : undefined;
+  const response = target ? NextResponse.redirect(target, 307) : NextResponse.next();
   if (run && request.cookies.get(RUN_COOKIE)?.value !== run) {
     response.cookies.set(RUN_COOKIE, run, {
       httpOnly: true,
