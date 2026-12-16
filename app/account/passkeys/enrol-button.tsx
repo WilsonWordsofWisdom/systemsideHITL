@@ -8,8 +8,7 @@ const REASONS: Record<string, string> = {
   enrolment_closed: "Adding passkeys is turned off.",
   signin_not_fresh: "For your security, sign in again before adding a passkey.",
   code_required: "Enter the enrolment code you were given.",
-  passkey_signin_required:
-    "Sign in with one of your passkeys to add another, or enter an enrolment code.",
+  gated_action_required: "Adding another passkey needs approval with one you already have.",
   code_invalid: "That enrolment code isn't valid. Check it, or ask for a new one.",
   code_locked: "Too many wrong codes. Wait 10 minutes, then try again.",
 };
@@ -27,6 +26,48 @@ export function EnrolButton({
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState("");
+  // A second passkey waits for approval with an existing one (APR-9): the registration is kept
+  // here, and sent again with the ticket once the person has approved.
+  const [pending, setPending] = useState<{
+    ticketId: string;
+    link: string;
+    body: { challenge_id: string; response: unknown };
+  } | null>(null);
+
+  async function finish() {
+    if (!pending) return;
+    setMessage(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/passkeys/add", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-csrf-token": csrf,
+          "hitl-ticket": pending.ticketId,
+        },
+        body: JSON.stringify(pending.body),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setPending(null);
+        setMessage({
+          tone: "success",
+          text: "Passkey added. It can approve requests after its waiting period.",
+        });
+        router.refresh();
+      } else if (out.reason === "not_approved") {
+        setMessage({ tone: "error", text: "Not approved yet. Approve it on the approval page." });
+      } else {
+        setPending(null);
+        setMessage({ tone: "error", text: "The passkey wasn't added. Start again." });
+      }
+    } catch {
+      setMessage({ tone: "error", text: "The passkey wasn't added. Try again." });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function enrol() {
     setMessage(null);
@@ -48,15 +89,32 @@ export function EnrolButton({
         return;
       }
       const response = await startRegistration({ optionsJSON: startBody.options });
-      const finish = await post("/api/passkeys/register/verify", {
-        challenge_id: startBody.challenge_id,
-        response,
-      });
-      if (!finish.ok) {
-        const finishBody = await finish.json().catch(() => ({}));
+      const body = { challenge_id: startBody.challenge_id, response };
+      if (!needsCode) {
+        // Not the first passkey: the add is a gated action (APR-9).
+        const add = await post("/api/passkeys/add", body);
+        const out = await add.json().catch(() => ({}));
+        if (out.status === "requires_human_approval") {
+          setPending({ ticketId: out.ticket_id, link: out.continue_url, body });
+          setMessage({
+            tone: "success",
+            text: "Approve this on the approval page with a passkey you already have, then come back and finish.",
+          });
+        } else {
+          setMessage({
+            tone: "error",
+            text:
+              REASONS[out.error] ?? out.message_for_user ?? "The passkey wasn't added. Try again.",
+          });
+        }
+        return;
+      }
+      const stored = await post("/api/passkeys/register/verify", body);
+      if (!stored.ok) {
+        const storedBody = await stored.json().catch(() => ({}));
         setMessage({
           tone: "error",
-          text: REASONS[finishBody.error] ?? "The passkey wasn't added. Try again.",
+          text: REASONS[storedBody.error] ?? "The passkey wasn't added. Try again.",
         });
         return;
       }
@@ -99,6 +157,26 @@ export function EnrolButton({
       >
         Add a passkey
       </button>
+      {pending && (
+        <div className="mt-4 flex flex-wrap items-center gap-4">
+          <a
+            href={pending.link}
+            target="_blank"
+            rel="noreferrer"
+            className="text-sm font-medium text-primary underline"
+          >
+            Open the approval page
+          </a>
+          <button
+            type="button"
+            onClick={finish}
+            disabled={busy}
+            className="h-10 rounded-full border border-outline px-6 text-sm font-medium"
+          >
+            Finish adding
+          </button>
+        </div>
+      )}
       {message && (
         <p
           role={message.tone === "error" ? "alert" : "status"}

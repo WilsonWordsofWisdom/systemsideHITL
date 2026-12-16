@@ -325,14 +325,26 @@ test("the admin issues a one-time enrolment code and the person enrols with it (
   await addAuthenticator(page);
   await signIn(page, DEMO.email);
   await expectSignedIn(page, DEMO.name);
+  // The first passkey is the one a code adds; earlier tests may have left one (APR-9).
+  const clear = testDb();
+  try {
+    await clear`delete from passkeys where user_id = (select id from users where email = ${DEMO.email})`;
+  } finally {
+    await clear.end();
+  }
   await page.goto("/account/passkeys");
   await page.getByLabel("Enrolment code").fill(code.toLowerCase());
   await page.getByRole("button", { name: "Add a passkey" }).click();
   await expect(page.getByRole("main").getByRole("status")).toHaveText("Passkey added.");
 
   // The code works once.
-  await page.getByRole("button", { name: "Add a passkey" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("isn't valid");
+  const csrf = (await page.locator('meta[name="csrf-token"]').getAttribute("content"))!;
+  const again = await page.request.post("/api/passkeys/register/options", {
+    headers: { origin: ORIGIN, "x-csrf-token": csrf },
+    data: { enrolment_code: code },
+  });
+  expect(again.status()).toBe(400);
+  expect(await again.json()).toMatchObject({ error: "code_invalid" });
 
   const sql = testDb();
   try {

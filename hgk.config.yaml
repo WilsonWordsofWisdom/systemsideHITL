@@ -27,8 +27,7 @@ accounts:
 
 approver:
   driver: webauthn-virtual
-  # The prototype's own routes. Its request and response shapes differ from the kit's
-  # defaults (camelCase challengeId, no enrolment_code field); the first run records that.
+  # The prototype's own route paths; the field names are the kit's.
   register_options: /api/passkeys/register/options
   register_verify: /api/passkeys/register/verify
   # The approval endpoints are the prototype's own routes, and its buttons have no IDs.
@@ -36,6 +35,11 @@ approver:
     options: /api/hitl/{ticket_id}/webauthn/options
     approve: /api/hitl/{ticket_id}/approve
     decline: /api/hitl/{ticket_id}/reject
+  # Adding a later passkey is the gated approver_credential_add action (APR-9).
+  credential_add:
+    method: POST
+    path: /api/passkeys/add
+    body: { challenge_id: "{challenge_id}", response: "{registration}" }
   approve_button: 'button:has-text("Approve with passkey")'
   decline_button: 'button:has-text("Decline")'
 

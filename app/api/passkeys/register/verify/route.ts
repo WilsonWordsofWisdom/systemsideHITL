@@ -1,11 +1,10 @@
-import { verifyRegistrationResponse, type RegistrationResponseJSON } from "@simplewebauthn/server";
+import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { appConfig } from "@/lib/app";
 import { requestMeta, requireJsonSession } from "@/lib/auth/request";
-import { checkEnrolment, consumeEnrolmentCode } from "@/lib/auth/enrolment-codes";
-import { consumeChallenge, enrolmentAllowed, toBase64Url } from "@/lib/auth/webauthn";
-import { attestationLeafKey } from "@/lib/hitl/attestation";
+import { consumeEnrolmentCode } from "@/lib/auth/enrolment-codes";
+import { verifyAndStorePasskey } from "@/lib/auth/registration";
+import { consumeChallenge, enrolmentAllowed } from "@/lib/auth/webauthn";
 import { passkeys } from "@/lib/db/schema";
 import { getDb } from "@/lib/db/server";
 import { passkeyEnrolmentOpen } from "@/lib/flags";
@@ -44,69 +43,51 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "invalid" }, { status: 400 });
   }
 
-  // The rule is checked again at completion (controls W7, W12). A challenge issued
-  // with an enrolment code carries the code's ID, and the code is used up together
-  // with storing the passkey; otherwise a passkey sign-in is still required.
+  // This route enrols an account's first passkey, with an enrolment code (APR-5). Any later
+  // passkey goes through the gated approver_credential_add action (APR-9), so a code for an
+  // account that already has a passkey doesn't work here either.
   const codeId = challenge.nonce;
-  const check = codeId
-    ? enrolmentAllowed({
-        open: passkeyEnrolmentOpen(),
-        session,
-        hasPasskeys: false,
-        validCode: true,
-      })
-    : await checkEnrolment(db, {
-        open: passkeyEnrolmentOpen(),
-        session,
-        userId: user.id,
-        code: null,
-      });
+  const [existing] = await db
+    .select({ id: passkeys.id })
+    .from(passkeys)
+    .where(eq(passkeys.userId, user.id))
+    .limit(1);
+  if (!codeId || existing) {
+    await audit("blocked", existing ? "gated_action_required" : "code_required");
+    return NextResponse.json(
+      { error: existing ? "gated_action_required" : "code_required" },
+      { status: 403 },
+    );
+  }
+  const check = enrolmentAllowed({
+    open: passkeyEnrolmentOpen(),
+    session,
+    hasPasskeys: false,
+    validCode: true,
+  });
   if (!check.ok) {
     await audit("blocked", check.reason);
     return NextResponse.json({ error: check.reason }, { status: 403 });
   }
 
-  const { appOrigin, rpId } = appConfig();
-  let verification;
-  try {
-    verification = await verifyRegistrationResponse({
-      response: parsed.data.response as RegistrationResponseJSON,
-      expectedChallenge: challenge.challenge,
-      expectedOrigin: appOrigin,
-      expectedRPID: rpId,
-      requireUserVerification: true,
-    });
-  } catch {
-    await audit("blocked", "verification_failed");
-    return NextResponse.json({ error: "invalid" }, { status: 400 });
-  }
-  if (!verification.verified) {
-    await audit("blocked", "verification_failed");
-    return NextResponse.json({ error: "invalid" }, { status: 400 });
-  }
-
-  const { credential, aaguid, fmt } = verification.registrationInfo;
-  const stored = await db.transaction(async (tx) => {
-    if (codeId && !(await consumeEnrolmentCode(tx, codeId, user.id))) return false;
-    await tx.insert(passkeys).values({
-      userId: user.id,
-      credentialId: credential.id,
-      publicKey: toBase64Url(credential.publicKey),
-      counter: credential.counter,
-      transports: credential.transports ?? [],
-      aaguid,
-      attestationFormat: fmt,
-      attestationKey: attestationLeafKey(
-        (parsed.data.response as RegistrationResponseJSON).response.attestationObject,
-      ),
-    });
-    return true;
+  const result = await verifyAndStorePasskey(db, {
+    userId: user.id,
+    response: parsed.data.response,
+    expectedChallenge: challenge.challenge,
+    usableFrom: null,
+    alsoInTransaction: (tx) => consumeEnrolmentCode(tx, codeId, user.id),
   });
-  if (!stored) {
-    await audit("blocked", "code_invalid");
-    return NextResponse.json({ error: "code_invalid" }, { status: 400 });
+  if (!result.ok) {
+    await audit("blocked", result.reason);
+    return NextResponse.json(
+      { error: result.reason === "code_invalid" ? "code_invalid" : "invalid" },
+      { status: 400 },
+    );
   }
-  const via = codeId ? "code" : "passkey";
-  await audit("executed", "passkey_enrolled", { aaguid, attestationFormat: fmt, via });
-  return NextResponse.json({ ok: true, credential_id: credential.id });
+  await audit("executed", "passkey_enrolled", {
+    aaguid: result.aaguid,
+    attestationFormat: result.fmt,
+    via: "code",
+  });
+  return NextResponse.json({ ok: true, credential_id: result.credentialId });
 }

@@ -2,6 +2,8 @@
 // preconditions first, so a human is never asked to approve something that
 // cannot run, then returns what the approval hash covers and what the approval
 // page shows. Builders throw JourneyError like the services do.
+import { and, asc, eq } from "drizzle-orm";
+import { passkeys } from "../db/schema";
 import type { AppDb } from "../db/types";
 import {
   FEE,
@@ -74,6 +76,36 @@ const builders: Record<string, Builder> = {
     return {
       snapshot: { id: app.id, status: app.status, version: app.version },
       preview: { summary: `Delete the application "${app.title}"`, title: app.title },
+    };
+  },
+
+  // Adding a passkey needs an existing one to approve it, so an account with none can't (APR-9).
+  async approver_credential_add(db, userId) {
+    const rows = await db
+      .select({ id: passkeys.credentialId })
+      .from(passkeys)
+      .where(eq(passkeys.userId, userId))
+      .orderBy(asc(passkeys.credentialId));
+    if (rows.length === 0) {
+      throw new JourneyError("invalid_state", "Enrol the first passkey with an enrolment code");
+    }
+    return {
+      snapshot: { passkeys: rows.map((r) => r.id) },
+      preview: { summary: "Add a new passkey to the account" },
+    };
+  },
+
+  async approver_credential_remove(db, userId, id) {
+    const [row] = await db
+      .select({ id: passkeys.id, createdAt: passkeys.createdAt })
+      .from(passkeys)
+      .where(and(eq(passkeys.id, id ?? ""), eq(passkeys.userId, userId)))
+      .limit(1);
+    if (!row) throw new JourneyError("not_found", "No such passkey");
+    const added = row.createdAt.toISOString().slice(0, 10);
+    return {
+      snapshot: { id: row.id },
+      preview: { summary: `Remove the passkey added on ${added}` },
     };
   },
 

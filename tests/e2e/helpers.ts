@@ -109,7 +109,7 @@ export async function enrolmentCodeFor(email: string) {
     const [user] = await sql`select id from users where email = ${email}`;
     await sql`delete from passkey_enrolment_codes where user_id = ${user.id} and used_at is null`;
     await sql`insert into passkey_enrolment_codes (id, user_id, expires_at)
-      values (${codeId(code)}, ${user.id}, now() + interval '15 minutes')`;
+      values (${codeId(code)}, ${user.id}, ${new Date(Date.now() + 15 * 60_000)})`;
   } finally {
     await sql.end();
   }
@@ -120,6 +120,14 @@ export async function enrolmentCodeFor(email: string) {
 export async function enrolPasskey(page: Page) {
   await signIn(page, DEMO.email);
   await expectSignedIn(page, DEMO.name);
+  // The first passkey is the one an enrolment code adds. A later one is a gated action
+  // (APR-9), so start from an account with none, as earlier tests may have left one.
+  const sql = testDb();
+  try {
+    await sql`delete from passkeys where user_id = (select id from users where email = ${DEMO.email})`;
+  } finally {
+    await sql.end();
+  }
   await page.goto("/account/passkeys");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Passkeys");
   await page.getByLabel("Enrolment code").fill(await enrolmentCodeFor(DEMO.email));

@@ -71,7 +71,7 @@ export async function checkEnrolmentCode(
 }
 
 export type EnrolmentDecision =
-  | { ok: true; via: "code" | "passkey"; codeId: string | null }
+  | { ok: true; via: "code" | "approval"; codeId: string | null }
   | {
       ok: false;
       reason: EnrolmentRefusal | "code_invalid" | "code_locked";
@@ -100,7 +100,7 @@ export async function checkEnrolment(
   const rule = { open: input.open, session: input.session, hasPasskeys: !!existing, now };
   const base = enrolmentAllowed({ ...rule, validCode: false });
   const provided = typeof input.code === "string" && input.code.trim() !== "";
-  if (!base.ok && !["code_required", "passkey_signin_required"].includes(base.reason)) {
+  if (!base.ok && base.reason !== "code_required") {
     return { ok: false, reason: base.reason, status: 403 };
   }
   if (!provided) {

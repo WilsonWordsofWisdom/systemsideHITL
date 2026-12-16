@@ -67,20 +67,16 @@ export async function consumeChallenge(
 }
 
 export type EnrolmentRefusal =
-  | "enrolment_closed"
-  | "signin_not_fresh"
-  | "approval_only"
-  | "code_required"
-  | "passkey_signin_required";
+  "enrolment_closed" | "signin_not_fresh" | "approval_only" | "code_required";
 
 export type EnrolmentCheck =
-  { ok: true; via: "code" | "passkey" } | { ok: false; reason: EnrolmentRefusal };
+  { ok: true; via: "code" | "approval" } | { ok: false; reason: EnrolmentRefusal };
 
 // Who may add a passkey (controls W7, W12; gap H1). Beyond the PASSKEY_ENROLMENT
 // switch and a fresh, full sign-in, the person needs either a valid enrolment
-// code from the console admin, or an existing passkey: a user who already has one
-// must have signed in with it. A password alone, which an agent may have been
-// given, never adds a passkey.
+// code from the console admin (the first passkey, APR-5), or an existing passkey: an account
+// that has one may start adding another, but completing the add needs an existing passkey to
+// approve it (APR-9). A password alone, which an agent may have been given, never adds one.
 export function enrolmentAllowed(input: {
   open: boolean;
   session: { createdAt: Date; approvalOnly: boolean; signinMethod: string };
@@ -96,10 +92,10 @@ export function enrolmentAllowed(input: {
     return { ok: false, reason: "signin_not_fresh" };
   }
   if (input.validCode) return { ok: true, via: "code" };
-  if (input.hasPasskeys && input.session.signinMethod === "passkey") {
-    return { ok: true, via: "passkey" };
-  }
-  return { ok: false, reason: input.hasPasskeys ? "passkey_signin_required" : "code_required" };
+  // An account that has a passkey may start adding another: the add itself is a gated action
+  // that an existing passkey must approve (APR-9), so no sign-in method is needed here.
+  if (input.hasPasskeys) return { ok: true, via: "approval" };
+  return { ok: false, reason: "code_required" };
 }
 
 export const toBase64Url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");

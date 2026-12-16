@@ -80,6 +80,9 @@ test("a password sign-in can't add a passkey without a valid enrolment code (H1,
   await expectSignedIn(page, DEMO.name);
   const sql = testDb();
   try {
+    // An account with a passkey adds another through the gated action (APR-9); this test is
+    // about the first one, so start from an account with none.
+    await sql`delete from passkeys where user_id = (select id from users where email = ${DEMO.email})`;
     const [before] = await sql`select count(*)::int as n from passkeys`;
     await page.goto("/account/passkeys");
     const alert = page.getByRole("main").getByRole("alert");
@@ -101,31 +104,31 @@ test("a password sign-in can't add a passkey without a valid enrolment code (H1,
   }
 });
 
-test("after a passkey sign-in, another passkey can be added without a code (H1, W12)", async ({
+test("an automated session can't add a passkey, even to an account that has one (APR-9)", async ({
   page,
 }) => {
-  const first = await addAuthenticator(page);
-  await enrolPasskey(page);
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/\/login/);
-  await page.getByRole("button", { name: "Sign in with a passkey" }).click();
-  await expectSignedIn(page, DEMO.name);
-
-  // A second device: the first authenticator already holds a passkey for this account.
-  await first.cdp.send("WebAuthn.removeVirtualAuthenticator", {
-    authenticatorId: first.authenticatorId,
-  });
+  // Playwright's browser is classed as a suspected agent, so the critical action is denied.
+  // The approved path, with a person, is covered by the conformance suite's credential tests.
   await addAuthenticator(page);
-  await page.goto("/account/passkeys");
-  await expect(page.getByLabel("Enrolment code")).toHaveCount(0);
-  await page.getByRole("button", { name: "Add a passkey" }).click();
-  await expect(page.getByRole("main").getByRole("status")).toHaveText("Passkey added.");
-
+  await enrolPasskey(page);
+  const second = await page.context().newPage();
+  await addAuthenticator(second);
+  await second.goto("/account/passkeys");
+  await expect(second.getByLabel("Enrolment code")).toHaveCount(0);
+  await second.getByRole("button", { name: "Add a passkey" }).click();
+  await expect(second.getByRole("main").getByRole("alert")).toContainText(
+    "can't be done in this session",
+  );
   const sql = testDb();
   try {
-    const [audit] = await sql`select actor_signals from request_log
-      where path_or_tool = 'passkey_enrol' and outcome = 'executed' order by ts desc limit 1`;
-    expect(audit.actor_signals).toMatchObject({ via: "passkey" });
+    const [count] = await sql`select count(*)::int as n from passkeys`;
+    expect(count.n).toBe(1);
+    const [tickets] = await sql`select count(*)::int as n from hitl_tickets
+      where action = 'approver_credential_add'`;
+    expect(tickets.n).toBe(0);
+    const [row] = await sql`select outcome, reason from request_log
+      where path_or_tool = '/api/passkeys/add' order by ts desc limit 1`;
+    expect(row).toMatchObject({ outcome: "blocked", reason: "policy" });
   } finally {
     await sql.end();
   }

@@ -46,6 +46,7 @@ describe("database", () => {
       "client_signals",
       "hitl_tickets",
       "mcp_clients",
+      "notices",
       "oauth_codes",
       "oauth_refresh_tokens",
       "oauth_tokens",

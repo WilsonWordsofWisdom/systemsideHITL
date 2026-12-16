@@ -86,7 +86,7 @@ describe("checkEnrolment", () => {
     expect(result.ok && result.codeId).toBeTruthy();
   });
 
-  it("checks a supplied code even after a passkey sign-in", async () => {
+  it("checks a supplied code even when the account has a passkey", async () => {
     await db.insert(passkeys).values({
       userId: DEMO_USER_ID,
       credentialId: "cred-1",
@@ -97,7 +97,7 @@ describe("checkEnrolment", () => {
     const passkeySession = { ...passwordSession, signinMethod: "passkey" };
     expect(
       await checkEnrolment(db, { ...input, session: passkeySession, code: null }, at(1000)),
-    ).toMatchObject({ ok: true, via: "passkey", codeId: null });
+    ).toMatchObject({ ok: true, via: "approval", codeId: null });
     expect(
       await checkEnrolment(
         db,
