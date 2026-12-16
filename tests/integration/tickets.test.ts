@@ -53,6 +53,8 @@ function req(over: Partial<TicketRequest> = {}): TicketRequest {
     ttlSeconds: 600,
     policyVersion: 2,
     allowedProfiles: ["webauthn"],
+    maxPending: 100,
+    declineCooldownSeconds: 0,
     ...over,
   };
 }
@@ -273,5 +275,37 @@ describe("tickets record the policy version and approver profiles (HGK APR-11)",
   it("an older ticket with no recorded profiles allows what the service offered then", async () => {
     const { ticket } = await requestTicket(db, req(), t0);
     expect(profileAllowed({ ...ticket, allowedProfiles: null }, "passkey")).toBe(true);
+  });
+
+  describe("limits (APR-7)", () => {
+    it("refuses a new ticket over the pending cap and creates none", async () => {
+      const user = SECOND_USER_ID;
+      const mk = (k: number) =>
+        req({ userId: user, sessionId: secondUserSession, resourceId: `cap-${k}`, maxPending: 2 });
+      await requestTicket(db, mk(1), t0);
+      await requestTicket(db, mk(2), t0);
+      await expect(requestTicket(db, mk(3), t0)).rejects.toMatchObject({ reason: "pending_cap" });
+    });
+
+    it("pauses new tickets after a decline, then allows them", async () => {
+      // A day on, so declines made by earlier tests are outside the pause.
+      const base = new Date(t0.getTime() + 86_400_000);
+      const r = req({ declineCooldownSeconds: 120, resourceId: "cool-1" });
+      const { ticket } = await requestTicket(db, r, base);
+      await rejectTicket(db, ticket.id, "declined", base);
+      const later = new Date(base.getTime() + 30_000);
+      await expect(
+        requestTicket(db, req({ declineCooldownSeconds: 120, resourceId: "cool-2" }), later),
+      ).rejects.toMatchObject({ reason: "decline_cooldown", retryAfterSeconds: 90 });
+      const after = new Date(base.getTime() + 121_000);
+      await expect(
+        requestTicket(db, req({ declineCooldownSeconds: 120, resourceId: "cool-3" }), after),
+      ).resolves.toBeDefined();
+    });
+
+    it("gives each ticket a 4-character code from the safe alphabet", async () => {
+      const { ticket } = await requestTicket(db, req(), t0);
+      expect(ticket.confirmationCode).toMatch(/^[A-HJKMNP-TV-Z2-9]{4}$/);
+    });
   });
 });

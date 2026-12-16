@@ -4,7 +4,7 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createSession, validateSession } from "@/lib/auth/session";
 import { findModelDirectedText } from "@/lib/content";
 import { applications, hitlTickets, requestLog } from "@/lib/db/schema";
@@ -32,6 +32,11 @@ beforeAll(async () => {
   ({ db, close } = await createTestDb({ seed: true }));
 });
 afterAll(async () => close());
+beforeEach(async () => {
+  // Tickets from earlier tests would count toward the pending cap and decline pause (APR-7).
+  await db.delete(requestLog);
+  await db.delete(hitlTickets);
+});
 
 type Era = "modern" | "legacy";
 const URL_ELICITATION = { elicitation: { url: {} } };

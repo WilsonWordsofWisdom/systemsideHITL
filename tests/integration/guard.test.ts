@@ -39,7 +39,25 @@ beforeAll(async () => {
 afterAll(async () => close());
 beforeEach(async () => {
   await db.delete(rateLimits);
+  // Tickets from earlier tests would count toward the pending cap and decline pause (APR-7).
+  await db.delete(requestLog);
+  await db.delete(hitlTickets);
 });
+
+// The shipped pending cap (3) is under what these tests create at once; the cap has its own tests.
+const roomy = {
+  policy: () => {
+    const policy = getPolicy();
+    return {
+      ...policy,
+      maxPending: () => 5 * TICKET_USER_LIMIT.max,
+      declineCooldownSeconds: () => 0,
+    };
+  },
+  classifierConfig: getClassifierConfig,
+  classify: classifyActor,
+  webBotAuth: async () => null,
+};
 
 async function session(
   over: Partial<Parameters<typeof createSession>[1]> = {},
@@ -193,7 +211,7 @@ describe("decisions", () => {
       { action: "delete_application", resourceId: draft, body: {} },
     ];
     for (const c of calls) {
-      const g = await hitlGuard(input(s, c));
+      const g = await hitlGuard(input(s, c), roomy);
       expect(g.actor.class).toBe("human");
       expect(g.kind, c.action).toBe("gated");
     }
@@ -450,15 +468,31 @@ describe("tickets through the guard", () => {
     const s = await session();
     for (let i = 0; i < TICKET_USER_LIMIT.max; i++) {
       const id = await completeDraft();
-      expect((await hitlGuard(input(s, { resourceId: id }))).kind).toBe("gated");
+      expect((await hitlGuard(input(s, { resourceId: id }), roomy)).kind).toBe("gated");
     }
     const id = await completeDraft();
-    expect(await hitlGuard(input(s, { resourceId: id }))).toMatchObject({
+    expect(await hitlGuard(input(s, { resourceId: id }), roomy)).toMatchObject({
       kind: "denied",
       reason: "rate_limited",
     });
     const tickets = await db.select().from(hitlTickets).where(eq(hitlTickets.resourceId, id));
     expect(tickets).toHaveLength(0);
+  });
+});
+
+describe("pending cap and decline pause (APR-7)", () => {
+  it("answers rate_limited with a retry time and creates no ticket over the cap", async () => {
+    const s = await session();
+    for (let i = 0; i < getPolicy().maxPending(); i++) {
+      const id = await completeDraft();
+      expect((await hitlGuard(input(s, { resourceId: id }))).kind).toBe("gated");
+    }
+    const id = await completeDraft();
+    const g = await hitlGuard(input(s, { resourceId: id }));
+    expect(g).toMatchObject({ kind: "denied", reason: "rate_limited" });
+    expect((g as { retryAfterSeconds?: number }).retryAfterSeconds).toBeGreaterThan(0);
+    const rows = await db.select().from(hitlTickets).where(eq(hitlTickets.resourceId, id));
+    expect(rows).toHaveLength(0);
   });
 });
 

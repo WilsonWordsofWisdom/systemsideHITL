@@ -16,8 +16,11 @@ export default async function ApprovePage({ params }: PageProps<"/approve/[ticke
   const { ticketId } = await params;
   const host = new URL(appConfig().appOrigin).host;
   const ticket = await getTicket(getDb(), ticketId);
-  if (!ticket) notFound();
   const approver = await getApproverSession();
+  // Only the ticket's account holder, signed in, sees it. To anyone else it looks the same as
+  // a ticket that doesn't exist (APR-10): signed in as another account, or the ticket is
+  // missing, gives the same not-found page; nobody signed in gets a prompt for any ID.
+  if (approver && (!ticket || approver.user.id !== ticket.userId)) notFound();
 
   const domain = (
     <p className="mb-6 rounded-xl bg-info-container px-6 py-3 text-on-info-container">
@@ -25,22 +28,16 @@ export default async function ApprovePage({ params }: PageProps<"/approve/[ticke
     </p>
   );
 
-  if (!approver || approver.user.id !== ticket.userId) {
+  if (!approver || !ticket) {
     return (
       <div className="max-w-xl">
         {domain}
-        <h1 className="mb-4 text-[28px] leading-9">
-          {approver ? "This request belongs to another account" : "Sign in to review this request"}
-        </h1>
+        <h1 className="mb-4 text-[28px] leading-9">Sign in to review this request</h1>
         <p className="mb-6">
-          {approver
-            ? "Sign in with the passkey of the account that made the request to review it."
-            : "Requests are approved with the account holder's passkey. Signing in here does not sign anyone else out."}
+          Requests are approved with the account holder&apos;s passkey. Signing in here does not
+          sign anyone else out.
         </p>
-        <PasskeySignIn
-          ticketId={ticket.id}
-          label={approver ? "Sign in as a different user" : "Sign in with a passkey"}
-        />
+        <PasskeySignIn ticketId={ticketId} label="Sign in with a passkey" />
       </div>
     );
   }

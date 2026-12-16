@@ -47,6 +47,8 @@ async function ticket(sessionId: string) {
         ttlSeconds: 600,
         policyVersion: 2,
         allowedProfiles: ["webauthn"],
+        maxPending: 100,
+        declineCooldownSeconds: 0,
       },
       t0,
     )

@@ -24,6 +24,7 @@ export function previewRows(ticket: Ticket): [string, string][] {
   if (p.phone) out.push(["New recovery phone", String(p.phone)]);
   const actor = (ticket.requestedByActor as { class?: string }).class ?? "unknown";
   out.push(["Requested by", ACTOR_LABEL[actor] ?? actor]);
+  if (ticket.confirmationCode) out.push(["Confirmation code", ticket.confirmationCode]);
   out.push(["Expires", `${ticket.expiresAt.toISOString().slice(11, 16)} UTC`]);
   return out;
 }

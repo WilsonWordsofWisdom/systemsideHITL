@@ -29,6 +29,10 @@ const PolicyFile = z.strictObject({
     ttl_seconds: z.number().int().min(1).max(600),
     profiles,
     action_profiles: z.record(z.string(), profiles).optional(),
+    // Pending tickets allowed per user (APR-7): at most 5 at Level 2, 3 recommended.
+    max_pending: z.number().int().min(1).max(5).optional(),
+    // Pause on new tickets after the person declines, in seconds; 0 turns it off (APR-7).
+    decline_cooldown_seconds: z.number().int().min(0).optional(),
   }),
 });
 
@@ -42,7 +46,15 @@ export interface Policy {
   isListed(action: string): boolean;
   // The approver profiles that may approve this action (APR-11).
   profilesFor(action: string): string[];
+  // The pending-ticket cap and the decline cool-down in force, with the defaults applied.
+  maxPending(): number;
+  declineCooldownSeconds(): number;
 }
+
+// Used when the policy file doesn't set them: the kit's recommended values (APR-7). A
+// deployment changes them with gate.max_pending and gate.decline_cooldown_seconds.
+export const DEFAULT_MAX_PENDING = 3;
+export const DEFAULT_DECLINE_COOLDOWN_SECONDS = 120;
 
 // Reserved actions every policy lists as critical, never allowed (HGK-Policy 1.2, POL-1).
 export const RESERVED_ACTIONS = [
@@ -92,6 +104,9 @@ export function parsePolicy(text: string): Policy {
     isCritical: (action) => data.critical.includes(action),
     isListed: (action) => readOnly.has(action) || action in data.actions,
     profilesFor: (action) => data.gate.action_profiles?.[action] ?? data.gate.profiles,
+    maxPending: () => data.gate.max_pending ?? DEFAULT_MAX_PENDING,
+    declineCooldownSeconds: () =>
+      data.gate.decline_cooldown_seconds ?? DEFAULT_DECLINE_COOLDOWN_SECONDS,
   };
 }
 

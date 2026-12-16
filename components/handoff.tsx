@@ -59,6 +59,7 @@ export async function HandoffPanel({ ticket, csrf }: { ticket: Ticket; csrf: str
       <HandoffLive
         ticketId={ticket.id}
         summary={String(preview.summary ?? ticket.action)}
+        confirmationCode={ticket.confirmationCode}
         link={link}
         qrSvg={qrSvg}
         expiresAt={ticket.expiresAt.toISOString()}

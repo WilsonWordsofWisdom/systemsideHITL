@@ -25,6 +25,7 @@ import {
   getTicket,
   redeemTicket,
   requestTicket,
+  TicketLimitError,
   stateFailure,
   type RedeemFailure,
   type Ticket,
@@ -47,7 +48,12 @@ export type GuardResult =
       decision: Decision;
       finish: (o: Outcome, reason?: string) => Promise<void>;
     }
-  | { kind: "denied"; actor: Classification; reason: "policy" | "rate_limited" }
+  | {
+      kind: "denied";
+      actor: Classification;
+      reason: "policy" | "rate_limited";
+      retryAfterSeconds?: number;
+    }
   | { kind: "gated"; actor: Classification; ticket: Ticket; reused: boolean }
   | { kind: "ticket_invalid"; actor: Classification; ticketId: string; reason: RedeemFailure }
   // Poppy Operations (FR44): an approval for a revision that still needs the
@@ -395,25 +401,41 @@ export async function hitlGuard(
     return { kind: "denied", actor, reason: "rate_limited" };
   }
 
-  const { ticket, reused, superseded } = await requestTicket(
-    db,
-    {
-      userId: input.userId,
-      action: input.action,
-      resourceId: input.resourceId,
-      payloadHash: hash,
-      // The request fields the hash covers, so the web Continue button can resubmit
-      // exactly what was approved (FR27).
-      preview: { ...preview, request: stripVolatile(input.action, input.body) },
-      actor: { class: actor.class, tier: actor.tier, score: actor.score, facts: actor.facts },
-      sessionId: session.id,
-      clientId: input.mcp?.clientId ?? null,
-      ttlSeconds: input.ttlSeconds,
-      policyVersion: policy.data.version,
-      allowedProfiles: policy.profilesFor(input.action),
-    },
-    now,
-  );
+  let created: Awaited<ReturnType<typeof requestTicket>>;
+  try {
+    created = await requestTicket(
+      db,
+      {
+        userId: input.userId,
+        action: input.action,
+        resourceId: input.resourceId,
+        payloadHash: hash,
+        // The request fields the hash covers, so the web Continue button can resubmit
+        // exactly what was approved (FR27).
+        preview: { ...preview, request: stripVolatile(input.action, input.body) },
+        actor: { class: actor.class, tier: actor.tier, score: actor.score, facts: actor.facts },
+        sessionId: session.id,
+        clientId: input.mcp?.clientId ?? null,
+        ttlSeconds: input.ttlSeconds,
+        policyVersion: policy.data.version,
+        allowedProfiles: policy.profilesFor(input.action),
+        maxPending: policy.maxPending(),
+        declineCooldownSeconds: policy.declineCooldownSeconds(),
+      },
+      now,
+    );
+  } catch (e) {
+    // Over the pending cap or in the pause after a decline: no ticket is created (APR-7).
+    if (!(e instanceof TicketLimitError)) throw e;
+    await log({ outcome: "blocked", reason: e.reason });
+    return {
+      kind: "denied",
+      actor,
+      reason: "rate_limited",
+      retryAfterSeconds: e.retryAfterSeconds,
+    };
+  }
+  const { ticket, reused, superseded } = created;
   if (!reused) {
     await recordFailure(db, userKey, TICKET_USER_LIMIT, now);
     await recordFailure(db, ipKey, TICKET_IP_LIMIT, now);
