@@ -167,6 +167,8 @@ export const hitlTickets = pgTable(
     requestingSessionId: text("requesting_session_id"),
     requestingClientId: text("requesting_client_id"),
     state: ticketState("state").notNull().default("pending"),
+    // Failed approval submissions so far; at the policy cap the ticket is rejected (CORE-19).
+    failedAttempts: integer("failed_attempts").notNull().default(0),
     rejectReason: text("reject_reason"),
     approvalMethod: approvalMethod("approval_method"),
     approverMeta: jsonb("approver_meta").$type<Record<string, unknown>>(),
@@ -200,6 +202,10 @@ export const requestLog = pgTable(
     actorClass: actorClass("actor_class"),
     actorSignals: jsonb("actor_signals").$type<Record<string, unknown>>().notNull().default({}),
     policyDecision: policyDecision("policy_decision"),
+    // The HGK audit event this row records (AUD-1) and the policy version it used, when the row is
+    // for a ticket or an approval attempt. Rows with a policy decision are "decision" events.
+    event: text("event"),
+    policyVersion: integer("policy_version"),
     ticketId: text("ticket_id"),
     outcome: requestOutcome("outcome").notNull(),
     reason: text("reason"),

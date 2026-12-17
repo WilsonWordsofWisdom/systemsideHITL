@@ -42,6 +42,8 @@ const PolicyFile = z.strictObject({
       .optional(),
     // Wait before a newly added approver credential can approve, in seconds (APR-9).
     credential_cooling_off_seconds: z.number().int().min(0).optional(),
+    // Failed approval attempts a ticket allows before it is rejected (CORE-19).
+    max_failed_attempts: z.number().int().min(1).optional(),
     max_pending: z.number().int().min(1).max(5).optional(),
     // Pause on new tickets after the person declines, in seconds; 0 turns it off (APR-7).
     decline_cooldown_seconds: z.number().int().min(0).optional(),
@@ -62,6 +64,7 @@ export interface Policy {
   attestationAnchors(): { name: string; publicKeyPem: string }[];
   credentialCoolingOffSeconds(): number;
   maxPending(): number;
+  maxFailedAttempts(): number;
   declineCooldownSeconds(): number;
 }
 
@@ -69,6 +72,7 @@ export interface Policy {
 // deployment changes them with gate.max_pending and gate.decline_cooldown_seconds.
 export const DEFAULT_MAX_PENDING = 3;
 export const DEFAULT_DECLINE_COOLDOWN_SECONDS = 120;
+export const DEFAULT_MAX_FAILED_ATTEMPTS = 5;
 // 24 hours: the kit's recommendation for a newly added approver credential (APR-9).
 export const DEFAULT_CREDENTIAL_COOLING_OFF_SECONDS = 86400;
 
@@ -128,6 +132,7 @@ export function parsePolicy(text: string): Policy {
     credentialCoolingOffSeconds: () =>
       data.gate.credential_cooling_off_seconds ?? DEFAULT_CREDENTIAL_COOLING_OFF_SECONDS,
     maxPending: () => data.gate.max_pending ?? DEFAULT_MAX_PENDING,
+    maxFailedAttempts: () => data.gate.max_failed_attempts ?? DEFAULT_MAX_FAILED_ATTEMPTS,
     declineCooldownSeconds: () =>
       data.gate.decline_cooldown_seconds ?? DEFAULT_DECLINE_COOLDOWN_SECONDS,
   };

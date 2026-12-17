@@ -49,7 +49,7 @@ gate:
   external_policy_engine: false
   audit_store: append_only
   rate_limits:
-    ticket_creation_per_minute: 10
+    ticket_creation_per_minute: 20
     approval_attempts_per_minute: 10
 
 hooks:

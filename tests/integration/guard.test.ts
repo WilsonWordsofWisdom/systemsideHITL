@@ -1,6 +1,6 @@
 // hitlGuard end to end against the database (controls C1-C4, S10, T1, T6, T9, L1;
 // J02 gating and tamper cases, J07 bypass cases).
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createSession, type SessionRow } from "@/lib/auth/session";
 import {
@@ -100,8 +100,12 @@ function input(
   };
 }
 
+// The guard's own rows; ticket audit events (AUD-1) are in the same table and have an event.
 const logsFor = (sessionId: string) =>
-  db.select().from(requestLog).where(eq(requestLog.sessionId, sessionId));
+  db
+    .select()
+    .from(requestLog)
+    .where(and(eq(requestLog.sessionId, sessionId), isNull(requestLog.event)));
 
 describe("decisions", () => {
   it("allows a low-risk action and logs it once the action finishes", async () => {

@@ -2,7 +2,7 @@
 # Design change from the spec: there is no `default: allow`. Only actions listed
 # under `read_only` are allowed without an entry; any other unlisted action is
 # denied at runtime (control C4), and a test fails if a mutating route has no entry.
-version: 5
+version: 6
 
 read_only:
   - list_applications
@@ -53,3 +53,6 @@ gate:
   # decline_cooldown_seconds: how long new requests for an account are refused after the
   #   person declines (the kit recommends 120). 0 turns the pause off.
   decline_cooldown_seconds: 120
+  # max_failed_attempts: failed approval attempts a request allows before it is rejected
+  #   (the kit recommends 5; more is not recommended).
+  max_failed_attempts: 5

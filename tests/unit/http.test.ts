@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ipHash, isSameOrigin, readBody, wantsHtml } from "@/lib/http";
+import { ipHash, networkAddress, isSameOrigin, readBody, wantsHtml } from "@/lib/http";
 
 const ORIGIN = "https://hitltest.vercel.app";
 const req = (method: string, headers: Record<string, string> = {}, body?: string) =>
@@ -56,5 +56,15 @@ describe("ipHash (control D4)", () => {
     expect(a).toBe(ipHash("203.0.113.7", "k".repeat(32)));
     expect(a).not.toBe(ipHash("203.0.113.7", "j".repeat(32)));
     expect(a).not.toContain("203.0.113.7");
+  });
+});
+
+describe("networkAddress (CORE-15)", () => {
+  it("groups IPv6 addresses by /64 and leaves IPv4 alone", () => {
+    expect(networkAddress("203.0.113.9")).toBe("203.0.113.9");
+    expect(networkAddress("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).toBe("2001:db8:1:2::/64");
+    expect(networkAddress("2001:db8:1:2::7")).toBe("2001:db8:1:2::/64");
+    expect(networkAddress("2001:DB8::1")).toBe("2001:db8:0:0::/64");
+    expect(networkAddress("unknown")).toBe("unknown");
   });
 });

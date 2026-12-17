@@ -6,6 +6,7 @@ import { and, count, desc, eq, gt, lte, sql } from "drizzle-orm";
 import { randomToken } from "../auth/crypto";
 import { hitlTickets } from "../db/schema";
 import type { AppDb } from "../db/types";
+import { auditTicket } from "../log";
 
 export type Ticket = typeof hitlTickets.$inferSelect;
 export type TicketState = Ticket["state"];
@@ -66,6 +67,12 @@ async function settleExpiry(db: AppDb, ticket: Ticket, now: Date): Promise<Ticke
       ),
     )
     .returning();
+  if (row)
+    await auditTicket(db, "ticket_expired", row, {
+      outcome: "blocked",
+      reason: "expired",
+      at: now,
+    });
   return row ?? (await rawGet(db, ticket.id)) ?? ticket;
 }
 
@@ -112,8 +119,15 @@ export async function requestTicket(
           .update(hitlTickets)
           .set({ state: "rejected", rejectReason: "superseded", decidedAt: now })
           .where(and(eq(hitlTickets.id, t.id), eq(hitlTickets.state, "pending")))
-          .returning({ id: hitlTickets.id });
-        if (rejected) superseded.push(rejected.id);
+          .returning();
+        if (rejected) {
+          superseded.push(rejected.id);
+          await auditTicket(tx, "ticket_superseded", rejected, {
+            outcome: "blocked",
+            reason: "superseded",
+            at: now,
+          });
+        }
       }
     }
     // Pause after a decline (APR-7). A superseded ticket is not a decline.
@@ -166,7 +180,12 @@ export async function requestTicket(
         expiresAt: new Date(now.getTime() + req.ttlSeconds * 1000),
       })
       .returning();
-    return { ticket, reused: false, superseded };
+    await auditTicket(tx, "ticket_created", ticket!, {
+      outcome: "blocked",
+      reason: "gated",
+      at: now,
+    });
+    return { ticket: ticket!, reused: false, superseded };
   });
 }
 
@@ -189,6 +208,7 @@ export async function approveTicket(
       and(eq(hitlTickets.id, id), eq(hitlTickets.state, "pending"), gt(hitlTickets.expiresAt, now)),
     )
     .returning();
+  if (row) await auditTicket(db, "ticket_approved", row, { reason: approval.method, at: now });
   return row ?? null;
 }
 
@@ -199,7 +219,27 @@ export async function rejectTicket(db: AppDb, id: string, reason: string, now = 
     .set({ state: "rejected", rejectReason: reason, decidedAt: now })
     .where(and(eq(hitlTickets.id, id), eq(hitlTickets.state, "pending")))
     .returning();
+  if (row) {
+    // A person's decline is its own event; any other rejection is a ticket_rejected with its reason.
+    await auditTicket(db, reason === "declined" ? "decline" : "ticket_rejected", row, {
+      outcome: "blocked",
+      reason,
+      at: now,
+    });
+  }
   return row ?? null;
+}
+
+// Counts a failed approval submission against the ticket; at `max` the ticket is rejected with
+// reason too_many_attempts (CORE-19). Returns whether this attempt rejected it.
+export async function recordFailedAttempt(db: AppDb, id: string, max: number, now = new Date()) {
+  const [row] = await db
+    .update(hitlTickets)
+    .set({ failedAttempts: sql`${hitlTickets.failedAttempts} + 1` })
+    .where(and(eq(hitlTickets.id, id), eq(hitlTickets.state, "pending")))
+    .returning({ failedAttempts: hitlTickets.failedAttempts });
+  if (!row || row.failedAttempts < max) return false;
+  return (await rejectTicket(db, id, "too_many_attempts", now)) !== null;
 }
 
 export type RedeemFailure =
@@ -265,7 +305,10 @@ export async function redeemTicket(
   const ticket = await getTicket(db, id, now);
   if (!ticket) return { ok: false, reason: "not_found" };
   const failure = failureFor(ticket, r, now);
-  if (failure) return { ok: false, reason: failure, ticket };
+  if (failure) {
+    await auditTicket(db, "redemption", ticket, { outcome: "blocked", reason: failure, at: now });
+    return { ok: false, reason: failure, ticket };
+  }
 
   const [consumed] = await db
     .update(hitlTickets)
@@ -281,7 +324,13 @@ export async function redeemTicket(
       ),
     )
     .returning();
-  if (consumed) return { ok: true, ticket: consumed };
+  if (consumed) {
+    await auditTicket(db, "redemption", consumed, { reason: "redeemed", at: now });
+    await auditTicket(db, "ticket_consumed", consumed, { at: now });
+    return { ok: true, ticket: consumed };
+  }
   const latest = (await rawGet(db, id)) ?? ticket;
-  return { ok: false, reason: failureFor(latest, r, now) ?? "consumed", ticket: latest };
+  const reason = failureFor(latest, r, now) ?? "consumed";
+  await auditTicket(db, "redemption", latest, { outcome: "blocked", reason, at: now });
+  return { ok: false, reason, ticket: latest };
 }

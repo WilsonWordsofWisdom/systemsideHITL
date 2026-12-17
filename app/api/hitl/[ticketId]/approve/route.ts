@@ -17,7 +17,7 @@ import {
 import { approveContext } from "@/lib/hitl/approve-request";
 import { activeAnchors, trustedAnchor } from "@/lib/hitl/attestation";
 import { getPolicy } from "@/lib/hitl/policy";
-import { approveTicket } from "@/lib/hitl/tickets";
+import { approveTicket, recordFailedAttempt } from "@/lib/hitl/tickets";
 
 const Body = z.object({
   challenge_id: z.string().min(1).max(100),
@@ -30,11 +30,25 @@ const Body = z.object({
 // APP_ORIGIN (W4), and user verification happened (W1). Only then pending -> approved.
 export async function POST(request: Request, ctx: RouteContext<"/api/hitl/[ticketId]/approve">) {
   const { ticketId } = await ctx.params;
-  const checked = await approveContext(request, ticketId);
+  const checked = await approveContext(request, ticketId, undefined, true);
   if (!checked.ok) return checked.response;
   const { db, approver, ticket, now, record } = checked.ctx;
   const refuse = async (status: number, reason: string) => {
     await record("blocked", reason);
+    // A failed submission counts against the ticket; a request already decided or expired doesn't.
+    const counted = !["expired", "not_pending", "approved", "rejected", "consumed"].includes(
+      reason,
+    );
+    if (
+      counted &&
+      (await recordFailedAttempt(db, ticket.id, getPolicy().maxFailedAttempts(), now))
+    ) {
+      await record("blocked", "too_many_attempts");
+      return NextResponse.json(
+        { error: "not_approved", reason: "too_many_attempts" },
+        { status: 409 },
+      );
+    }
     return NextResponse.json({ error: "not_approved", reason }, { status });
   };
 

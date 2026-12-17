@@ -10,6 +10,7 @@ import { runIdFromRequest } from "../console/run";
 import { sessions } from "../db/schema";
 import { clientIp, ipHash, isSameOrigin } from "../http";
 import { logEvent } from "../log";
+import { deniedBody } from "./response";
 import { lockedUntil, recordFailure, retryAfter } from "../ratelimit";
 import { APPROVE_IP_LIMIT, APPROVE_USER_LIMIT } from "./approval";
 import { getTicket, type Ticket } from "./tickets";
@@ -32,6 +33,8 @@ export async function approveContext(
   request: Request,
   ticketId: string,
   csrfFromBody?: string,
+  // Count every submission toward the rate limit, not only refused ones (CORE-15).
+  countEveryAttempt = false,
 ): Promise<{ ok: true; ctx: ApproveContext } | { ok: false; response: NextResponse }> {
   const fail = (status: number, error: string, headers?: Record<string, string>) => ({
     ok: false as const,
@@ -57,6 +60,7 @@ export async function approveContext(
 
   // Approval rows belong to the run of the session that asked for approval.
   let runId: string | null = null;
+  let ticketPolicyVersion: number | null = null;
   const record: ApproveContext["record"] = async (outcome, reason, extra = {}) => {
     await logEvent(db, {
       route: "web",
@@ -66,24 +70,33 @@ export async function approveContext(
       sessionId: approver.session.id,
       runId: runId ?? runIdFromRequest(request),
       ticketId,
+      event: new URL(request.url).pathname.endsWith("/approve") ? "approval_attempt" : null,
+      policyVersion: ticketPolicyVersion,
       outcome,
       reason,
       actorSignals: { approverSession: approver.kind, ...extra },
       userAgent: (request.headers.get("user-agent") ?? "").slice(0, 300),
       ipHash: ip,
     });
-    if (outcome === "blocked") {
-      await recordFailure(db, userKey, APPROVE_USER_LIMIT, now);
-      await recordFailure(db, ipKey, APPROVE_IP_LIMIT, now);
-    }
+    if (outcome === "blocked" && !countEveryAttempt) await count();
+  };
+  const count = async () => {
+    await recordFailure(db, userKey, APPROVE_USER_LIMIT, now);
+    await recordFailure(db, ipKey, APPROVE_IP_LIMIT, now);
   };
 
   const until = (await lockedUntil(db, userKey, now)) ?? (await lockedUntil(db, ipKey, now));
   if (until) {
-    return fail(429, "rate_limited", {
-      "Retry-After": retryAfter(until, now, APPROVE_USER_LIMIT.lockSec),
-    });
+    const wait = retryAfter(until, now, APPROVE_USER_LIMIT.lockSec);
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "rate_limited", ...deniedBody("approval", "rate_limited", Number(wait)) },
+        { status: 429, headers: { "Retry-After": wait } },
+      ),
+    };
   }
+  if (countEveryAttempt) await count();
   const ticket = await getTicket(db, ticketId, now);
   if (ticket?.requestingSessionId) {
     const [requester] = await db
@@ -93,6 +106,7 @@ export async function approveContext(
       .limit(1);
     runId = requester?.runId ?? null;
   }
+  ticketPolicyVersion = ticket?.userId === approver.user.id ? ticket.policyVersion : null;
   // Another user's ticket looks the same as a missing one (no probing).
   if (!ticket || ticket.userId !== approver.user.id) {
     await record("blocked", ticket ? "wrong_account" : "not_found");

@@ -63,7 +63,9 @@ function DecidedCard({ t }: { t: Ticket }) {
     t.state === "rejected"
       ? t.rejectReason === "superseded"
         ? "Replaced by a newer request"
-        : "Declined"
+        : t.rejectReason === "too_many_attempts"
+          ? "Closed after too many failed attempts"
+          : "Declined"
       : "Approved";
   return (
     <li className="rounded-xl border border-outline-variant px-4 py-3 text-sm">
