@@ -58,11 +58,18 @@ export async function ticketDetail(db: AppDb, ticketId: string, now = new Date()
           }
         : {
             at: ticket.decidedAt,
-            label: ticket.rejectReason === "superseded" ? "Superseded" : "Declined",
+            label:
+              ticket.rejectReason === "superseded"
+                ? "Superseded"
+                : ticket.rejectReason === "too_many_attempts"
+                  ? "Closed"
+                  : "Declined",
             detail:
               ticket.rejectReason === "superseded"
                 ? "A changed request replaced it"
-                : "The account holder declined",
+                : ticket.rejectReason === "too_many_attempts"
+                  ? "Too many failed approval attempts"
+                  : "The account holder declined",
           },
     );
   }

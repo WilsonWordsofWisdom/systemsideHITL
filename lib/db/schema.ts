@@ -167,6 +167,8 @@ export const hitlTickets = pgTable(
     requestingSessionId: text("requesting_session_id"),
     requestingClientId: text("requesting_client_id"),
     state: ticketState("state").notNull().default("pending"),
+    // Failed approval submissions so far; at the policy cap the ticket is rejected (CORE-19).
+    failedAttempts: integer("failed_attempts").notNull().default(0),
     rejectReason: text("reject_reason"),
     approvalMethod: approvalMethod("approval_method"),
     approverMeta: jsonb("approver_meta").$type<Record<string, unknown>>(),

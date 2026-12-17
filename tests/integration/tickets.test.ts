@@ -12,6 +12,7 @@ import {
   getTicket,
   newTicketId,
   redeemTicket,
+  recordFailedAttempt,
   rejectTicket,
   requestTicket,
   type TicketRequest,
@@ -275,6 +276,19 @@ describe("tickets record the policy version and approver profiles (HGK APR-11)",
   it("an older ticket with no recorded profiles allows what the service offered then", async () => {
     const { ticket } = await requestTicket(db, req(), t0);
     expect(profileAllowed({ ...ticket, allowedProfiles: null }, "passkey")).toBe(true);
+  });
+
+  describe("failed approval attempts (CORE-19)", () => {
+    it("rejects the ticket with too_many_attempts at the cap, and not before", async () => {
+      const { ticket } = await requestTicket(db, req(), t0);
+      for (let i = 1; i < 3; i++)
+        expect(await recordFailedAttempt(db, ticket.id, 3, t0)).toBe(false);
+      expect((await getTicket(db, ticket.id, t0))?.state).toBe("pending");
+      expect(await recordFailedAttempt(db, ticket.id, 3, t0)).toBe(true);
+      const after = await getTicket(db, ticket.id, t0);
+      expect(after).toMatchObject({ state: "rejected", rejectReason: "too_many_attempts" });
+      expect(await recordFailedAttempt(db, ticket.id, 3, t0)).toBe(false);
+    });
   });
 
   describe("limits (APR-7)", () => {

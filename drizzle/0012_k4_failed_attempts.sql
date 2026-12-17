@@ -1,0 +1,1 @@
+ALTER TABLE "hitl_tickets" ADD COLUMN "failed_attempts" integer DEFAULT 0 NOT NULL;

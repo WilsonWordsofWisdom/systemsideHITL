@@ -65,7 +65,13 @@ export default async function ApprovePage({ params }: PageProps<"/approve/[ticke
             title: "A newer request replaced this one",
             body: "Review the newer request instead.",
           }
-        : { tone: "warn", title: "You declined this request", body: "Nothing was changed." },
+        : ticket.rejectReason === "too_many_attempts"
+          ? {
+              tone: "warn",
+              title: "Too many failed attempts",
+              body: "This request was closed. A new request is needed.",
+            }
+          : { tone: "warn", title: "You declined this request", body: "Nothing was changed." },
   };
   const state = ended[ticket.state];
   // "Send to my phone instead" (design.md 4.6): the phone page lists this account's

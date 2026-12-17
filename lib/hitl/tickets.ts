@@ -202,6 +202,18 @@ export async function rejectTicket(db: AppDb, id: string, reason: string, now = 
   return row ?? null;
 }
 
+// Counts a failed approval submission against the ticket; at `max` the ticket is rejected with
+// reason too_many_attempts (CORE-19). Returns whether this attempt rejected it.
+export async function recordFailedAttempt(db: AppDb, id: string, max: number, now = new Date()) {
+  const [row] = await db
+    .update(hitlTickets)
+    .set({ failedAttempts: sql`${hitlTickets.failedAttempts} + 1` })
+    .where(and(eq(hitlTickets.id, id), eq(hitlTickets.state, "pending")))
+    .returning({ failedAttempts: hitlTickets.failedAttempts });
+  if (!row || row.failedAttempts < max) return false;
+  return (await rejectTicket(db, id, "too_many_attempts", now)) !== null;
+}
+
 export type RedeemFailure =
   | "not_found"
   | "wrong_session"
