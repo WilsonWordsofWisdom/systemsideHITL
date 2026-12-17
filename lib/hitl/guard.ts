@@ -5,7 +5,7 @@ import { escalateRisk, nextRiskState, type SessionRow } from "../auth/session";
 import type { AppDb } from "../db/types";
 import { runIdFromRequest } from "../console/run";
 import { clientIp, ipHash } from "../http";
-import { logEvent, ticketActionOutcome } from "../log";
+import { auditRedemption, logEvent, ticketActionOutcome } from "../log";
 import type { McpClientInfo } from "../mcp/request";
 import { revisionFor, type PoppyApproval } from "../poppy/operations";
 import { lockedUntil, recordFailure, type LimitRule } from "../ratelimit";
@@ -289,6 +289,8 @@ export async function hitlGuard(
       : "not_found";
     if (early) {
       await log({ outcome: "blocked", reason: `ticket:${early}`, ticketId });
+      // The redemption attempt is an audit event of its own (AUD-1), whatever ticket it names.
+      await auditRedemption(db, existing, ticketId, input.userId, session.id, early);
       return { kind: "ticket_invalid", actor, ticketId, reason: early };
     }
   }

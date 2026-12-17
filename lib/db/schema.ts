@@ -202,6 +202,10 @@ export const requestLog = pgTable(
     actorClass: actorClass("actor_class"),
     actorSignals: jsonb("actor_signals").$type<Record<string, unknown>>().notNull().default({}),
     policyDecision: policyDecision("policy_decision"),
+    // The HGK audit event this row records (AUD-1) and the policy version it used, when the row is
+    // for a ticket or an approval attempt. Rows with a policy decision are "decision" events.
+    event: text("event"),
+    policyVersion: integer("policy_version"),
     ticketId: text("ticket_id"),
     outcome: requestOutcome("outcome").notNull(),
     reason: text("reason"),

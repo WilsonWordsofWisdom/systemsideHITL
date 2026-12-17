@@ -60,6 +60,7 @@ export async function approveContext(
 
   // Approval rows belong to the run of the session that asked for approval.
   let runId: string | null = null;
+  let ticketPolicyVersion: number | null = null;
   const record: ApproveContext["record"] = async (outcome, reason, extra = {}) => {
     await logEvent(db, {
       route: "web",
@@ -69,6 +70,8 @@ export async function approveContext(
       sessionId: approver.session.id,
       runId: runId ?? runIdFromRequest(request),
       ticketId,
+      event: new URL(request.url).pathname.endsWith("/approve") ? "approval_attempt" : null,
+      policyVersion: ticketPolicyVersion,
       outcome,
       reason,
       actorSignals: { approverSession: approver.kind, ...extra },
@@ -103,6 +106,7 @@ export async function approveContext(
       .limit(1);
     runId = requester?.runId ?? null;
   }
+  ticketPolicyVersion = ticket?.userId === approver.user.id ? ticket.policyVersion : null;
   // Another user's ticket looks the same as a missing one (no probing).
   if (!ticket || ticket.userId !== approver.user.id) {
     await record("blocked", ticket ? "wrong_account" : "not_found");

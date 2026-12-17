@@ -1,9 +1,9 @@
 // Ticket service: state machine, reuse/supersede, redemption binding and atomic
 // consume (controls T2-T6, FR18, FR19; J02 tamper/replay/expiry/wrong-session).
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createSession } from "@/lib/auth/session";
-import { hitlTickets } from "@/lib/db/schema";
+import { hitlTickets, requestLog } from "@/lib/db/schema";
 import { profileAllowed } from "@/lib/hitl/approval";
 import type { AppDb } from "@/lib/db/types";
 import {
@@ -276,6 +276,55 @@ describe("tickets record the policy version and approver profiles (HGK APR-11)",
   it("an older ticket with no recorded profiles allows what the service offered then", async () => {
     const { ticket } = await requestTicket(db, req(), t0);
     expect(profileAllowed({ ...ticket, allowedProfiles: null }, "passkey")).toBe(true);
+  });
+
+  describe("audit records (AUD-1)", () => {
+    it("writes a record for each change to a ticket, with the policy version", async () => {
+      const first = req({ resourceId: "audit-1", policyVersion: 7 });
+      const { ticket } = await requestTicket(db, first, t0);
+      await requestTicket(db, req({ ...first, payloadHash: "hash-2" }), at(1));
+      await approve(
+        (await requestTicket(db, req({ ...first, payloadHash: "hash-2" }), at(2))).ticket.id,
+        at(3),
+      );
+      const events = async (id: string) =>
+        (
+          await db
+            .select({ event: requestLog.event, version: requestLog.policyVersion })
+            .from(requestLog)
+            .where(eq(requestLog.ticketId, id))
+            .orderBy(asc(requestLog.ts), asc(requestLog.id))
+        ).map((r) => r.event);
+      expect(await events(ticket.id)).toEqual(["ticket_created", "ticket_superseded"]);
+      const [created] = await db
+        .select({ version: requestLog.policyVersion })
+        .from(requestLog)
+        .where(eq(requestLog.ticketId, ticket.id))
+        .limit(1);
+      expect(created?.version).toBe(7);
+    });
+
+    it("records a decline, a rejection with its reason, and a redemption attempt", async () => {
+      const a = (await requestTicket(db, req(), t0)).ticket;
+      await rejectTicket(db, a.id, "declined", at(1));
+      const b = (await requestTicket(db, req(), t0)).ticket;
+      await rejectTicket(db, b.id, "too_many_attempts", at(1));
+      await redeemTicket(db, a.id, redemption(req(), { userId: a.userId }), at(2));
+      const rows = (id: string) =>
+        db
+          .select({ event: requestLog.event, reason: requestLog.reason })
+          .from(requestLog)
+          .where(eq(requestLog.ticketId, id));
+      expect(await rows(a.id)).toEqual(
+        expect.arrayContaining([
+          { event: "decline", reason: "declined" },
+          { event: "redemption", reason: expect.any(String) },
+        ]),
+      );
+      expect(await rows(b.id)).toEqual(
+        expect.arrayContaining([{ event: "ticket_rejected", reason: "too_many_attempts" }]),
+      );
+    });
   });
 
   describe("failed approval attempts (CORE-19)", () => {
