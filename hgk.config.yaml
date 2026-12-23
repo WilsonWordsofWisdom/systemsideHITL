@@ -59,6 +59,7 @@ hooks:
   audit_export: /hgk-test/audit
   notification_log: /hgk-test/notifications
   reset: /hgk-test/reset
+  inject: /hgk-test/inject
   # Set TICKET_TTL_SECONDS to the same value when starting the app. Approving through a real
   # browser page takes longer than a few seconds.
   ticket_lifetime_seconds: 20

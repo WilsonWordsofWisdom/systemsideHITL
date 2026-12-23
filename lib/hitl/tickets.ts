@@ -6,6 +6,7 @@ import { and, count, desc, eq, gt, lte, sql } from "drizzle-orm";
 import { randomToken } from "../auth/crypto";
 import { hitlTickets } from "../db/schema";
 import type { AppDb } from "../db/types";
+import { assertAuditWritable } from "../hgk-test/inject";
 import { auditTicket } from "../log";
 
 export type Ticket = typeof hitlTickets.$inferSelect;
@@ -302,6 +303,8 @@ export async function redeemTicket(
   r: Redemption,
   now = new Date(),
 ): Promise<{ ok: true; ticket: Ticket } | { ok: false; reason: RedeemFailure; ticket?: Ticket }> {
+  // Nothing is consumed while its record can't be written (AUD-5).
+  assertAuditWritable();
   const ticket = await getTicket(db, id, now);
   if (!ticket) return { ok: false, reason: "not_found" };
   const failure = failureFor(ticket, r, now);
