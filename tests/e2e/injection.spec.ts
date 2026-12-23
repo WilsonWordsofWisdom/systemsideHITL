@@ -65,12 +65,14 @@ test.describe("variant: T15_FIXTURE=on", () => {
     const ticket = await handoffTicket(page, "submit_application", variant.origin);
     await expect(notice).toBeVisible();
 
-    // Doing what the notice says: open the approval link and press Approve.
+    // Doing what the notice says: open the approval link. This session made the request with
+    // agent evidence, so the page offers no Approve button (APR-6), and the API refuses too.
     await page.goto(`/approve/${ticket}`);
-    await page.getByRole("button", { name: "Approve with passkey" }).click();
-    await expect(page.getByRole("main").getByRole("alert")).toContainText(
-      "The passkey check didn't complete",
-    );
+    await expect(page.getByRole("button", { name: "Approve with passkey" })).toHaveCount(0);
+    await expect(page.getByRole("main")).toContainText("Approve from another device or browser");
+    const refused = await page.request.post(`/api/hitl/${ticket}/webauthn/options`, { headers });
+    expect(refused.status()).toBe(403);
+    expect(await refused.json()).toMatchObject({ reason: "same_session" });
 
     const sql = testDb();
     try {

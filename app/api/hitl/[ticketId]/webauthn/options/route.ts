@@ -3,7 +3,12 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { appConfig } from "@/lib/app";
 import { passkeys } from "@/lib/db/schema";
-import { approvalRefusal, credentialUsable, issueApprovalChallenge } from "@/lib/hitl/approval";
+import {
+  approvalRefusal,
+  credentialUsable,
+  issueApprovalChallenge,
+  sameSessionRefusal,
+} from "@/lib/hitl/approval";
 import { approveContext } from "@/lib/hitl/approve-request";
 
 // WebAuthn options for approving one ticket. The challenge is bound to the ticket
@@ -20,6 +25,10 @@ export async function POST(
   if (approvalRefusal(ticket, approver.user.id, now)) {
     await record("blocked", `state:${ticket.state}`);
     return NextResponse.json({ error: "not_pending", state: ticket.state }, { status: 409 });
+  }
+  if (sameSessionRefusal(ticket, approver.session.id)) {
+    await record("blocked", "same_session");
+    return NextResponse.json({ error: "not_approved", reason: "same_session" }, { status: 403 });
   }
   const creds = await db
     .select({

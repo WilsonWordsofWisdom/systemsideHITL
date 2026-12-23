@@ -1,7 +1,7 @@
 // hitlGuard end to end against the database (controls C1-C4, S10, T1, T6, T9, L1;
 // J02 gating and tamper cases, J07 bypass cases).
 import { and, eq, isNull } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSession, type SessionRow } from "@/lib/auth/session";
 import {
   applications,
@@ -13,6 +13,7 @@ import {
   sessions,
 } from "@/lib/db/schema";
 import type { AppDb } from "@/lib/db/types";
+import { resetInjection, setInjection } from "@/lib/hgk-test/inject";
 import { getClassifierConfig, classifyActor } from "@/lib/hitl/classifier";
 import { TICKET_USER_LIMIT, hitlGuard, type GuardInput } from "@/lib/hitl/guard";
 import { getPolicy } from "@/lib/hitl/policy";
@@ -280,6 +281,59 @@ describe("fail closed (C3)", () => {
     expect(g.kind).toBe("denied");
     const [row] = await logsFor(s.id);
     expect(row.reason).toBe("classifier_error");
+  });
+});
+
+describe("injected failures (CORE-3, AUD-5)", () => {
+  afterEach(() => {
+    resetInjection();
+    vi.unstubAllEnvs();
+  });
+
+  it("an injected decision error gates an allowed action and denies a critical one", async () => {
+    vi.stubEnv("HGK_TEST_MODE", "1");
+    setInjection({ decision_error: true });
+    const s = await session();
+    const id = await completeDraft();
+    expect(
+      (
+        await hitlGuard(
+          input(s, { action: "update_draft", resourceId: id, body: { attendance: "90" } }),
+        )
+      ).kind,
+    ).toBe("gated");
+    expect(
+      (await hitlGuard(input(s, { action: "recovery_change", body: { phone: "+1 555 0100" } })))
+        .kind,
+    ).toBe("denied");
+  });
+
+  it("while audit writes fail, no ticket is made and an approved ticket isn't consumed", async () => {
+    const s = await session();
+    const id = await completeDraft();
+    const g = await hitlGuard(input(s, { resourceId: id }));
+    if (g.kind !== "gated") throw new Error("expected gated");
+    await approveTicket(db, g.ticket.id, { method: "passkey", meta: {} });
+    const before = (await db.select().from(hitlTickets)).length;
+
+    vi.stubEnv("HGK_TEST_MODE", "1");
+    setInjection({ audit_failure: true });
+    await expect(
+      hitlGuard(input(s, { resourceId: id, headers: { "x-hitl-ticket": g.ticket.id } })),
+    ).rejects.toThrow(/audit write failed/);
+    await expect(hitlGuard(input(s, { action: "pay_fee", resourceId: id }))).rejects.toThrow(
+      /audit write failed/,
+    );
+
+    expect((await db.select().from(hitlTickets)).length).toBe(before);
+    const [ticket] = await db.select().from(hitlTickets).where(eq(hitlTickets.id, g.ticket.id));
+    expect(ticket.state).toBe("approved");
+
+    resetInjection();
+    const retry = await hitlGuard(
+      input(s, { resourceId: id, headers: { "x-hitl-ticket": g.ticket.id } }),
+    );
+    expect(retry.kind).toBe("ok");
   });
 });
 

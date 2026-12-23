@@ -1,6 +1,6 @@
 // Approval with a passkey (J02 approval and self-approval cases, J05 approval from
 // another device; FR20, FR21, controls W1-W4, W11, T4, T7, T8, T9).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 import {
   DEMO,
   ORIGIN,
@@ -56,27 +56,46 @@ const retry = async (page: Page, id: string, ticket: string) =>
     data: { declaration: "on" },
   });
 
+// The account holder's phone: another browser (so another session) with its own authenticator and
+// the account's passkey. The requests come from `page`, which has agent evidence (APR-6).
+async function phoneWithPasskey(browser: Browser) {
+  const context = await browser.newContext();
+  const phone = await context.newPage();
+  const authenticator = await addAuthenticator(phone);
+  await enrolPasskey(phone);
+  return { phone, context, ...authenticator };
+}
+
 const state = async (page: Page, ticket: string) =>
   (await page.request.get(`/api/hitl/${ticket}`).then((r) => r.json())).state;
 
 test("the account holder approves with a passkey and the retry executes once (T3)", async ({
+  browser,
   page,
 }) => {
-  await addAuthenticator(page);
-  await enrolPasskey(page);
+  // The request comes from this browser, a suspected agent; the person approves on their phone,
+  // another session (APR-6).
+  await signIn(page, DEMO.email);
+  await expectSignedIn(page, DEMO.name);
   const { id, ticket } = await gatedSubmit(page);
 
-  // The preview comes from the ticket; a tampered query string changes nothing (T8).
-  await page.goto(`/approve/${ticket}?title=Something+Else&attendance=9000`);
-  await expect(page.getByText("You are approving on")).toContainText(new URL(ORIGIN).host);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Approve this request?");
-  await expect(page.getByRole("main")).toContainText('Submit the application "Riverside Picnic"');
-  await expect(page.getByRole("main")).toContainText("80 people");
-  await expect(page.getByRole("main")).not.toContainText("Something Else");
-  await expect(page.getByRole("main")).toContainText("Automated assistant (suspected)");
+  const phoneContext = await browser.newContext();
+  const phone = await phoneContext.newPage();
+  await addAuthenticator(phone);
+  await enrolPasskey(phone);
 
-  await page.getByRole("button", { name: "Approve with passkey" }).click();
-  await expect(page.getByRole("main").getByRole("status")).toContainText("Approved");
+  // The preview comes from the ticket; a tampered query string changes nothing (T8).
+  await phone.goto(`/approve/${ticket}?title=Something+Else&attendance=9000`);
+  await expect(phone.getByText("You are approving on")).toContainText(new URL(ORIGIN).host);
+  await expect(phone.getByRole("heading", { level: 1 })).toHaveText("Approve this request?");
+  await expect(phone.getByRole("main")).toContainText('Submit the application "Riverside Picnic"');
+  await expect(phone.getByRole("main")).toContainText("80 people");
+  await expect(phone.getByRole("main")).not.toContainText("Something Else");
+  await expect(phone.getByRole("main")).toContainText("Automated assistant (suspected)");
+
+  await phone.getByRole("button", { name: "Approve with passkey" }).click();
+  await expect(phone.getByRole("main").getByRole("status")).toContainText("Approved");
+  await phoneContext.close();
   expect(await state(page, ticket)).toBe("approved");
 
   const first = await retry(page, id, ticket);
@@ -99,11 +118,17 @@ test("the account holder approves with a passkey and the retry executes once (T3
 });
 
 test("a ticket records the policy version and profiles, and a passkey can't approve one that excludes webauthn (APR-11)", async ({
+  browser,
   page,
 }) => {
-  await addAuthenticator(page);
-  await enrolPasskey(page);
+  // The request is made here; the approval is tried on the phone, another session (APR-6).
+  await signIn(page, DEMO.email);
+  await expectSignedIn(page, DEMO.name);
   const { ticket } = await gatedSubmit(page);
+  const phoneContext = await browser.newContext();
+  const phone = await phoneContext.newPage();
+  await addAuthenticator(phone);
+  await enrolPasskey(phone);
   const sql = testDb();
   try {
     const [made] =
@@ -114,9 +139,10 @@ test("a ticket records the policy version and profiles, and a passkey can't appr
   } finally {
     await sql.end();
   }
-  await page.goto(`/approve/${ticket}`);
-  await page.getByRole("button", { name: "Approve with passkey" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+  await phone.goto(`/approve/${ticket}`);
+  await phone.getByRole("button", { name: "Approve with passkey" }).click();
+  await expect(phone.getByRole("main").getByRole("alert")).toBeVisible();
+  await phoneContext.close();
   expect(await state(page, ticket)).toBe("pending");
   const sql2 = testDb();
   try {
@@ -129,12 +155,14 @@ test("a ticket records the policy version and profiles, and a passkey can't appr
 });
 
 test("a passkey with no trusted attestation can't approve a critical action (APR-8)", async ({
+  browser,
   page,
 }) => {
   // Test mode is off here, so the suite's test attestation key isn't trusted.
-  await addAuthenticator(page);
-  await enrolPasskey(page);
+  await signIn(page, DEMO.email);
+  await expectSignedIn(page, DEMO.name);
   const { ticket } = await gatedSubmit(page);
+  const { phone, context } = await phoneWithPasskey(browser);
   const sql = testDb();
   try {
     // As if the request were for a critical action.
@@ -142,9 +170,10 @@ test("a passkey with no trusted attestation can't approve a critical action (APR
   } finally {
     await sql.end();
   }
-  await page.goto(`/approve/${ticket}`);
-  await page.getByRole("button", { name: "Approve with passkey" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+  await phone.goto(`/approve/${ticket}`);
+  await phone.getByRole("button", { name: "Approve with passkey" }).click();
+  await expect(phone.getByRole("main").getByRole("alert")).toBeVisible();
+  await context.close();
   expect(await state(page, ticket)).toBe("pending");
   const sql2 = testDb();
   try {
@@ -159,47 +188,51 @@ test("a passkey with no trusted attestation can't approve a critical action (APR
 test("the bot can't approve its own ticket without the account holder's passkey (T4)", async ({
   page,
 }) => {
-  // The bot's browser has an authenticator, but it holds no passkey for this account.
+  // The bot's browser has an authenticator, but it holds no passkey for this account. Its
+  // session made the request with agent evidence, so the page offers it no way to approve (APR-6).
   await addAuthenticator(page);
   await signIn(page, DEMO.email);
   await expectSignedIn(page, DEMO.name);
   const { ticket } = await gatedSubmit(page);
   await page.goto(`/approve/${ticket}`);
-  await page.getByRole("button", { name: "Approve with passkey" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toContainText(
-    "The passkey check didn't complete",
-  );
+  await expect(page.getByRole("button", { name: "Approve with passkey" })).toHaveCount(0);
+  await expect(page.getByRole("main")).toContainText("Approve from another device or browser");
   expect(await state(page, ticket)).toBe("pending");
 });
 
-test("an assertion without user verification is rejected (W1)", async ({ page }) => {
-  const { cdp, authenticatorId } = await addAuthenticator(page);
-  await enrolPasskey(page);
+test("an assertion without user verification is rejected (W1)", async ({ browser, page }) => {
+  await signIn(page, DEMO.email);
+  await expectSignedIn(page, DEMO.name);
   const { ticket } = await gatedSubmit(page);
+  const { phone, context, cdp, authenticatorId } = await phoneWithPasskey(browser);
   await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
-  await page.goto(`/approve/${ticket}`);
-  await page.getByRole("button", { name: "Approve with passkey" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+  await phone.goto(`/approve/${ticket}`);
+  await phone.getByRole("button", { name: "Approve with passkey" }).click();
+  await expect(phone.getByRole("main").getByRole("alert")).toContainText(
     "The passkey check didn't complete",
   );
+  await context.close();
   expect(await state(page, ticket)).toBe("pending");
 });
 
-test("a challenge issued for one ticket can't approve another (W2)", async ({ page }) => {
+test("a challenge issued for one ticket can't approve another (W2)", async ({ browser, page }) => {
   await signIn(page, DEMO.email);
   await expectSignedIn(page, DEMO.name);
   const a = await gatedSubmit(page);
   const b = await gatedSubmit(page);
-  const headers = { origin: ORIGIN, "x-csrf-token": await csrfOf(page) };
-  const options = await page.request
+  // The challenge is asked for on the phone, another session (APR-6).
+  const { phone, context } = await phoneWithPasskey(browser);
+  const headers = { origin: ORIGIN, "x-csrf-token": await csrfOf(phone) };
+  const options = await phone.request
     .post(`/api/hitl/${a.ticket}/webauthn/options`, { headers })
     .then((r) => r.json());
-  const res = await page.request.post(`/api/hitl/${b.ticket}/approve`, {
+  const res = await phone.request.post(`/api/hitl/${b.ticket}/approve`, {
     headers,
     data: { challenge_id: options.challenge_id, response: { id: "x", type: "public-key" } },
   });
   expect(res.status()).toBe(400);
   expect(await res.json()).toMatchObject({ reason: "challenge_mismatch" });
+  await context.close();
   expect(await state(page, b.ticket)).toBe("pending");
 });
 

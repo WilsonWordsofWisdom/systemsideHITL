@@ -6,6 +6,7 @@ import { PasskeySignIn } from "@/app/login/passkey-sign-in";
 import { appConfig } from "@/lib/app";
 import { getApproverSession } from "@/lib/auth/current";
 import { getDb } from "@/lib/db/server";
+import { sameSessionRefusal } from "@/lib/hitl/approval";
 import { previewRows } from "@/lib/hitl/preview";
 import { getTicket } from "@/lib/hitl/tickets";
 import { ApproveButton } from "./approve-button";
@@ -102,7 +103,15 @@ export default async function ApprovePage({ params }: PageProps<"/approve/[ticke
       {ticket.state === "pending" && (
         <>
           <div className="flex flex-wrap items-start gap-3">
-            <ApproveButton ticketId={ticket.id} csrf={approver.csrf} className={btn.filled} />
+            {sameSessionRefusal(ticket, approver.session.id) ? (
+              <Notice tone="warn" title="Approve from another device or browser">
+                This request came from an automated assistant working in this browser session, so it
+                can&apos;t be approved here. Open this page on your phone, or sign in with your
+                passkey in another browser, to approve it.
+              </Notice>
+            ) : (
+              <ApproveButton ticketId={ticket.id} csrf={approver.csrf} className={btn.filled} />
+            )}
             <form action={`/api/hitl/${ticket.id}/reject`} method="post">
               <CsrfField csrf={approver.csrf} />
               <button type="submit" className={btn.outlined}>

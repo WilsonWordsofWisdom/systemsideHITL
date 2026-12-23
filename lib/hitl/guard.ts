@@ -5,6 +5,7 @@ import { escalateRisk, nextRiskState, type SessionRow } from "../auth/session";
 import type { AppDb } from "../db/types";
 import { runIdFromRequest } from "../console/run";
 import { clientIp, ipHash } from "../http";
+import { decisionErrorInjected } from "../hgk-test/inject";
 import { auditRedemption, logEvent, ticketActionOutcome } from "../log";
 import type { McpClientInfo } from "../mcp/request";
 import { revisionFor, type PoppyApproval } from "../poppy/operations";
@@ -153,6 +154,7 @@ export async function hitlGuard(
   let classifierFailed = false;
   let risk: { from: string; to: string; trigger: string } | null = null;
   try {
+    if (decisionErrorInjected()) throw new Error("injected decision error");
     const cfg = deps.classifierConfig();
     // Tier A: the MCP token names the client; on the web, a valid Web Bot Auth
     // signature marks this one request, even on a human's cookie (A7).

@@ -2,11 +2,13 @@
 // Phase 1 uses it for audited security events such as passkey enrolment (W7).
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { requestLog } from "./db/schema";
+import { assertAuditWritable } from "./hgk-test/inject";
 import type { AppDb } from "./db/types";
 
 type Row = typeof requestLog.$inferInsert;
 
 export async function logEvent(db: AppDb, row: Omit<Row, "id" | "ts"> & { ts?: Date }) {
+  assertAuditWritable();
   await db.insert(requestLog).values(row);
 }
 
@@ -27,6 +29,7 @@ export async function auditTicket(
   ticket: AuditTicket,
   result: { outcome?: "executed" | "blocked"; reason?: string | null; at?: Date } = {},
 ) {
+  assertAuditWritable();
   await db.insert(requestLog).values({
     ...(result.at ? { ts: result.at } : {}),
     route: "api",
@@ -54,6 +57,7 @@ export async function auditRedemption(
   reason: string,
 ) {
   if (ticket) return auditTicket(db, "redemption", ticket, { outcome: "blocked", reason });
+  assertAuditWritable();
   await db.insert(requestLog).values({
     route: "api",
     method: "SYSTEM",
