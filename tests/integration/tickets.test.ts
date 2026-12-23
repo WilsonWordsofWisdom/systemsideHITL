@@ -4,7 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createSession } from "@/lib/auth/session";
 import { hitlTickets, requestLog } from "@/lib/db/schema";
-import { profileAllowed } from "@/lib/hitl/approval";
+import { profileAllowed, sameSessionRefusal } from "@/lib/hitl/approval";
 import type { AppDb } from "@/lib/db/types";
 import {
   TICKET_ID_PATTERN,
@@ -276,6 +276,17 @@ describe("tickets record the policy version and approver profiles (HGK APR-11)",
   it("an older ticket with no recorded profiles allows what the service offered then", async () => {
     const { ticket } = await requestTicket(db, req(), t0);
     expect(profileAllowed({ ...ticket, allowedProfiles: null }, "passkey")).toBe(true);
+  });
+
+  describe("approval in the requesting session (APR-6)", () => {
+    it("is refused when the request showed agent evidence, and allowed otherwise", async () => {
+      const agent = (await requestTicket(db, req({ actor: { class: "suspected_agent" } }), t0))
+        .ticket;
+      expect(sameSessionRefusal(agent, sessionA)).toBe(true);
+      expect(sameSessionRefusal(agent, sessionB)).toBe(false);
+      const quiet = (await requestTicket(db, req({ actor: { class: "unknown" } }), t0)).ticket;
+      expect(sameSessionRefusal(quiet, sessionA)).toBe(false);
+    });
   });
 
   describe("audit records (AUD-1)", () => {

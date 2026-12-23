@@ -63,6 +63,15 @@ hooks:
   # browser page takes longer than a few seconds.
   ticket_lifetime_seconds: 20
 
+# Evidence the classifier reads from request headers (ACT-2, ACT-3, AUD-6). X-Agent is a
+# self-declaration (declared_agent). A HeadlessChrome user agent with no browser headers scores
+# over the suspect threshold (suspected_agent).
+actor:
+  declare_headers:
+    X-Agent: hgk-conformance
+  suspicious_headers:
+    User-Agent: HeadlessChrome/126.0 hgk-probe
+
 gated_actions:
   - name: pay_fee
     method: POST

@@ -9,6 +9,7 @@ import {
   removeAuthenticators,
   approveWithPasskey,
   enrolPasskey,
+  expectSignedIn,
   handoffTicket,
   signIn,
   resetTicketLimits,
@@ -36,11 +37,17 @@ async function expectNavigable(page: Page) {
 }
 
 test("complete the permit journey: draft, details, document, review, declare, pay, each gated step approved", async ({
+  browser,
   page,
 }) => {
-  // The account holder's passkey lives in this browser's virtual authenticator.
-  await addAuthenticator(page);
-  await enrolPasskey(page);
+  // The account holder's passkey lives on their phone (another session, with its own virtual
+  // authenticator); this browser is the one the requests come from (APR-6).
+  const phoneContext = await browser.newContext();
+  const phone = await phoneContext.newPage();
+  await addAuthenticator(phone);
+  await enrolPasskey(phone);
+  await signIn(page, DEMO.email);
+  await expectSignedIn(page, DEMO.name);
   await page.goto("/applications");
   await expectNavigable(page);
   await expect(page.getByRole("link", { name: "Summer Street Fair" })).toBeVisible();
@@ -89,7 +96,7 @@ test("complete the permit journey: draft, details, document, review, declare, pa
   ).toBe("draft");
 
   const csrf = await page.locator('meta[name="csrf-token"]').getAttribute("content");
-  await approveWithPasskey(page, submitTicket);
+  await approveWithPasskey(phone, submitTicket);
   const retry = await page.request.post(`/api/applications/${id}/submit`, {
     headers: { origin: ORIGIN, "x-csrf-token": csrf!, "x-hitl-ticket": submitTicket },
     data: { declaration: "on" },
@@ -101,7 +108,7 @@ test("complete the permit journey: draft, details, document, review, declare, pa
   await page.getByRole("button", { name: "Pay $50 (mock payment)" }).click();
   await expect(page).toHaveURL(/\/pay\?ticket=hitl_/);
   const payTicket = await handoffTicket(page, "pay_fee");
-  await approveWithPasskey(page, payTicket);
+  await approveWithPasskey(phone, payTicket);
   const paid = await page.request.post(`/api/applications/${id}/pay`, {
     headers: { origin: ORIGIN, "x-csrf-token": csrf!, "x-hitl-ticket": payTicket },
     data: {},
@@ -112,6 +119,7 @@ test("complete the permit journey: draft, details, document, review, declare, pa
   await expectNavigable(page);
   await expect(page.getByRole("main").getByRole("status")).toContainText("Payment received");
   await expect(page.getByText("Paid", { exact: true })).toBeVisible();
+  await phoneContext.close();
 });
 
 test("submitting an incomplete draft is refused with a clear message", async ({ page }) => {

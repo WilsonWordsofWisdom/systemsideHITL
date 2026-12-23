@@ -13,6 +13,7 @@ import {
   checkApprovalChallenge,
   credentialUsable,
   profileAllowed,
+  sameSessionRefusal,
 } from "@/lib/hitl/approval";
 import { approveContext } from "@/lib/hitl/approve-request";
 import { activeAnchors, trustedAnchor } from "@/lib/hitl/attestation";
@@ -57,6 +58,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/hitl/[ticke
   if (approvalRefusal(ticket, approver.user.id, now)) {
     return refuse(409, ticket.state === "pending" ? "expired" : ticket.state);
   }
+
+  // Not in the session that made a request with agent evidence (APR-6).
+  if (sameSessionRefusal(ticket, approver.session.id)) return refuse(403, "same_session");
 
   // The approval method's profile must be one the ticket allowed when it was made (APR-11).
   if (!profileAllowed(ticket, "passkey")) return refuse(403, "profile_not_allowed");

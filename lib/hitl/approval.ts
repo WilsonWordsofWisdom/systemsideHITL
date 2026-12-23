@@ -49,6 +49,17 @@ export function approvalRefusal(
   return null;
 }
 
+// Approval in the session that made the request is refused when that request showed agent
+// evidence (APR-6, session mode): an agent driving the person's browser could otherwise operate
+// the approval page. Any other session of the account holder may approve.
+export function sameSessionRefusal(ticket: Ticket, approverSessionId: string): boolean {
+  const actor = (ticket.requestedByActor as { class?: string }).class;
+  return (
+    ticket.requestingSessionId === approverSessionId &&
+    (actor === "declared_agent" || actor === "suspected_agent")
+  );
+}
+
 // Issues the ticket-bound challenge. Returns the raw bytes for the WebAuthn options.
 export async function issueApprovalChallenge(
   db: AppDb,
