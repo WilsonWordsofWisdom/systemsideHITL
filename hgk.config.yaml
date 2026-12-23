@@ -64,6 +64,24 @@ hooks:
   # browser page takes longer than a few seconds.
   ticket_lifetime_seconds: 20
 
+# Bearer tokens work at the MCP endpoint, not on the REST routes, so the suite makes a token
+# client's gated actions as MCP tool calls. Mint the tokens with scripts/hgk-tokens.ts:
+#   eval "$(npx tsx scripts/hgk-tokens.ts)"
+# The prototype's actor is the OAuth client, so the "other actor" is a second client for the same
+# account, and every token it issues carries an act claim (delegated_env is the valid token).
+tokens:
+  valid_env: HGK_TOKEN_VALID
+  foreign_env: HGK_TOKEN_FOREIGN
+  delegated_env: HGK_TOKEN_VALID
+  other_actor_env: HGK_TOKEN_OTHER_ACTOR
+
+mcp:
+  path: /mcp
+  ticket_argument: hitl_ticket_id
+  status_tool: get_approval_status
+  tools:
+    pay_fee: { name: pay_fee, arguments: { application_id: "{resource_id}" } }
+
 # Evidence the classifier reads from request headers (ACT-2, ACT-3, AUD-6). X-Agent is a
 # self-declaration (declared_agent). A HeadlessChrome user agent with no browser headers scores
 # over the suspect threshold (suspected_agent).
