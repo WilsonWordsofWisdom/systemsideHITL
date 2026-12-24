@@ -10,11 +10,12 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/application
   });
 }
 
-// delete_application (step 9), JSON callers. Forms use POST .../delete.
+// delete_application_json (step 9), JSON callers. Forms use POST .../delete. Its own action so
+// the policy can allow another approver profile than a passkey (APR-11).
 export async function DELETE(request: Request, ctx: RouteContext<"/api/applications/[id]">) {
   const { id } = await ctx.params;
   return journeyAction(request, {
-    action: "delete_application",
+    action: "delete_application_json",
     resourceId: id,
     errorPath: `/applications/${id}/delete`,
     run: async ({ db, userId }) => {

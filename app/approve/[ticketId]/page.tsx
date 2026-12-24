@@ -6,7 +6,7 @@ import { PasskeySignIn } from "@/app/login/passkey-sign-in";
 import { appConfig } from "@/lib/app";
 import { getApproverSession } from "@/lib/auth/current";
 import { getDb } from "@/lib/db/server";
-import { sameSessionRefusal } from "@/lib/hitl/approval";
+import { profileAllowed, sameSessionRefusal } from "@/lib/hitl/approval";
 import { previewRows } from "@/lib/hitl/preview";
 import { getTicket } from "@/lib/hitl/tickets";
 import { ApproveButton } from "./approve-button";
@@ -108,6 +108,11 @@ export default async function ApprovePage({ params }: PageProps<"/approve/[ticke
                 This request came from an automated assistant working in this browser session, so it
                 can&apos;t be approved here. Open this page on your phone, or sign in with your
                 passkey in another browser, to approve it.
+              </Notice>
+            ) : !profileAllowed(ticket, "passkey") ? (
+              <Notice tone="warn" title="A passkey can't approve this request">
+                This kind of request must be approved another way, so the passkey button is not
+                offered here.
               </Notice>
             ) : (
               <ApproveButton ticketId={ticket.id} csrf={approver.csrf} className={btn.filled} />

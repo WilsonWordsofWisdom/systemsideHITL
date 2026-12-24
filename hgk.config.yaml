@@ -105,10 +105,16 @@ gated_actions:
     path: "/api/applications/{resource_id}/delete"
     resource_id: "00000000-0000-4000-8000-000000000103"
     body: {}
-    # The same action has a second route for JSON callers (forms can't send DELETE).
+    # The JSON route does the same deletion under its own action, and must be gated too.
     alternate_paths:
       - method: DELETE
         path: "/api/applications/{resource_id}"
+  # Its policy allows only the oidc profile, so a passkey must not be able to approve it (APR-11).
+  - name: delete_application_json
+    method: DELETE
+    path: "/api/applications/{resource_id}"
+    resource_id: "00000000-0000-4000-8000-000000000101"
+    profiles: [oidc]
   - name: recovery_change
     method: PUT
     path: /api/account/contact

@@ -133,21 +133,33 @@ test("a ticket records the policy version and profiles, and a passkey can't appr
   try {
     const [made] =
       await sql`select policy_version, allowed_profiles from hitl_tickets where id = ${ticket}`;
-    expect(made).toMatchObject({ policy_version: 6, allowed_profiles: ["webauthn"] });
-    // As if the policy had allowed only another profile when the ticket was made.
-    await sql`update hitl_tickets set allowed_profiles = '["oidc"]'::jsonb where id = ${ticket}`;
+    expect(made).toMatchObject({ policy_version: 7, allowed_profiles: ["webauthn"] });
   } finally {
     await sql.end();
   }
+  // The page is open with its button, then the ticket's profiles change underneath it: as if
+  // the policy had allowed only another profile when the ticket was made.
   await phone.goto(`/approve/${ticket}`);
-  await phone.getByRole("button", { name: "Approve with passkey" }).click();
+  const approve = phone.getByRole("button", { name: "Approve with passkey" });
+  await expect(approve).toBeVisible();
+  const sql1 = testDb();
+  try {
+    await sql1`update hitl_tickets set allowed_profiles = '["oidc"]'::jsonb where id = ${ticket}`;
+  } finally {
+    await sql1.end();
+  }
+  await approve.click();
   await expect(phone.getByRole("main").getByRole("alert")).toBeVisible();
+  // A fresh page offers no passkey button at all.
+  await phone.goto(`/approve/${ticket}`);
+  await expect(phone.getByText("A passkey can't approve this request")).toBeVisible();
+  await expect(approve).toHaveCount(0);
   await phoneContext.close();
   expect(await state(page, ticket)).toBe("pending");
   const sql2 = testDb();
   try {
     const [row] = await sql2`select outcome, reason from request_log
-      where path_or_tool = ${`/api/hitl/${ticket}/approve`} order by ts desc limit 1`;
+      where path_or_tool = ${`/api/hitl/${ticket}/webauthn/options`} order by ts desc limit 1`;
     expect(row).toMatchObject({ outcome: "blocked", reason: "profile_not_allowed" });
   } finally {
     await sql2.end();
