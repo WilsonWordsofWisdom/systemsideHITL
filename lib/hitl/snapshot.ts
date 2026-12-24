@@ -79,6 +79,11 @@ const builders: Record<string, Builder> = {
     };
   },
 
+  // The JSON route's own action: the same deletion, so the same snapshot.
+  async delete_application_json(db, userId, id, body) {
+    return builders.delete_application(db, userId, id, body);
+  },
+
   // Adding a passkey needs an existing one to approve it, so an account with none can't (APR-9).
   async approver_credential_add(db, userId) {
     const rows = await db

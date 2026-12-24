@@ -2,7 +2,7 @@
 # Design change from the spec: there is no `default: allow`. Only actions listed
 # under `read_only` are allowed without an entry; any other unlisted action is
 # denied at runtime (control C4), and a test fails if a mutating route has no entry.
-version: 6
+version: 7
 
 read_only:
   - list_applications
@@ -25,6 +25,11 @@ actions:
   approver_credential_remove:
     { human: gate, declared_agent: deny, suspected_agent: deny, unknown: gate }
   delete_application: { human: gate, declared_agent: gate, suspected_agent: deny, unknown: gate }
+  # The JSON route for the same deletion. Its action allows only the `oidc` profile (see
+  # gate.action_profiles), so a passkey can't approve it (HGK-Approver APR-11) and the HGK suite
+  # has a real route to check that against. The form route above stays approvable by passkey.
+  delete_application_json:
+    { human: gate, declared_agent: gate, suspected_agent: deny, unknown: gate }
 
 # Actions where a classifier failure becomes `deny` rather than `gate` (control C3).
 critical:
@@ -37,6 +42,9 @@ gate:
   # The approver profiles allowed by default (HGK-Policy 1.1). A passkey on this device or
   # on the person's phone is the same profile.
   profiles: [webauthn]
+  # action_profiles: the profiles allowed for one action instead of the default.
+  action_profiles:
+    delete_application_json: [oidc]
   # attestation_trust_anchors: the authenticator models trusted to approve critical actions
   #   (HGK-Approver APR-8). Each entry is { name, public_key_pem }: the public key of that
   #   model's attestation certificate. Empty means none is trusted, so no passkey can approve a

@@ -21,6 +21,7 @@ const EXPECTED: Record<string, string[]> = {
   approver_credential_add: ["gate", "deny", "deny", "gate"],
   approver_credential_remove: ["gate", "deny", "deny", "gate"],
   delete_application: ["gate", "gate", "deny", "gate"],
+  delete_application_json: ["gate", "gate", "deny", "gate"],
 };
 
 const source = readFileSync(POLICY_PATH, "utf8");
@@ -133,11 +134,12 @@ describe("POL-1: start-up refuses a loosening policy", () => {
 
   it("profilesFor uses the action's own list, else the default", () => {
     const text = source.replace(
-      "  profiles: [webauthn]",
-      "  profiles: [webauthn]\n  action_profiles:\n    pay_fee: [oidc]",
+      "    delete_application_json: [oidc]",
+      "    delete_application_json: [oidc]\n    pay_fee: [oidc]",
     );
     const p = parsePolicy(text);
     expect(p.profilesFor("pay_fee")).toEqual(["oidc"]);
+    expect(p.profilesFor("delete_application_json")).toEqual(["oidc"]);
     expect(p.profilesFor("submit_application")).toEqual(["webauthn"]);
   });
 });

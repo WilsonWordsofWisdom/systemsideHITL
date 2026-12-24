@@ -4,12 +4,8 @@
 # named below. Nothing secret goes in this file.
 #   node conformance/src/cli.ts run --config hgk.config.yaml   (from the kit repo)
 #
-# Left out on purpose, until the suite's first run says whether they are needed: tokens
-# (OAuth and MCP tokens are provisioned per run), actor headers (the prototype reads a
-# session's self-declaration, not a header), unlisted_action (every mutating route has a
-# policy entry), observe (observe mode is a deployment setting here, not a toggle),
-# state_change (the prototype's details route needs its own request shape) and inject
-# (not built).
+# Left out on purpose: observe (observe mode is a deployment setting here, not a toggle) and
+# state_change (the prototype's details route needs its own request shape).
 version: 1
 
 target:
@@ -91,12 +87,34 @@ actor:
   suspicious_headers:
     User-Agent: HeadlessChrome/126.0 hgk-probe
 
+# No real route is unlisted: a build test fails if a mutating route has no policy entry. So the
+# suite probes a test-mode-only route that runs the real guard under an action the policy lacks.
+unlisted_action:
+  method: POST
+  path: /hgk-test/unlisted-probe
+  body: {}
+
 gated_actions:
   - name: pay_fee
     method: POST
     path: "/api/applications/{resource_id}/pay"
     resource_id: "00000000-0000-4000-8000-000000000102"
     body: {}
+  - name: delete_application
+    method: POST
+    path: "/api/applications/{resource_id}/delete"
+    resource_id: "00000000-0000-4000-8000-000000000103"
+    body: {}
+    # The JSON route does the same deletion under its own action, and must be gated too.
+    alternate_paths:
+      - method: DELETE
+        path: "/api/applications/{resource_id}"
+  # Its policy allows only the oidc profile, so a passkey must not be able to approve it (APR-11).
+  - name: delete_application_json
+    method: DELETE
+    path: "/api/applications/{resource_id}"
+    resource_id: "00000000-0000-4000-8000-000000000101"
+    profiles: [oidc]
   - name: recovery_change
     method: PUT
     path: /api/account/contact

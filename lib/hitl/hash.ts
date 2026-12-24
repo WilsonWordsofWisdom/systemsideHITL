@@ -40,6 +40,7 @@ export const VOLATILE_FIELDS: Record<string, readonly string[]> = {
   approver_credential_add: COMMON_VOLATILE,
   approver_credential_remove: COMMON_VOLATILE,
   delete_application: COMMON_VOLATILE,
+  delete_application_json: COMMON_VOLATILE,
 };
 
 export function stripVolatile(action: string, body: Record<string, unknown>) {

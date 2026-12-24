@@ -7,6 +7,7 @@ import {
   approvalRefusal,
   credentialUsable,
   issueApprovalChallenge,
+  profileAllowed,
   sameSessionRefusal,
 } from "@/lib/hitl/approval";
 import { approveContext } from "@/lib/hitl/approve-request";
@@ -25,6 +26,13 @@ export async function POST(
   if (approvalRefusal(ticket, approver.user.id, now)) {
     await record("blocked", `state:${ticket.state}`);
     return NextResponse.json({ error: "not_pending", state: ticket.state }, { status: 409 });
+  }
+  if (!profileAllowed(ticket, "passkey")) {
+    await record("blocked", "profile_not_allowed");
+    return NextResponse.json(
+      { error: "not_approved", reason: "profile_not_allowed" },
+      { status: 403 },
+    );
   }
   if (sameSessionRefusal(ticket, approver.session.id)) {
     await record("blocked", "same_session");
