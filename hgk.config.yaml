@@ -71,6 +71,13 @@ tokens:
   delegated_env: HGK_TOKEN_VALID
   other_actor_env: HGK_TOKEN_OTHER_ACTOR
 
+# The prototype requires an X-CSRF-Token on cookie-authenticated writes (decision D2); a signed-in
+# page carries it in a csrf-token meta tag.
+csrf:
+  header: X-CSRF-Token
+  page: /
+  meta: csrf-token
+
 mcp:
   path: /mcp
   ticket_argument: hitl_ticket_id
