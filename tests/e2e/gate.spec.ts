@@ -47,13 +47,12 @@ test("a direct submit API call gets the requires_human_approval contract (T11)",
   });
   expect((await again.json()).ticket_id).toBe(body.ticket_id);
 
-  // The poll endpoint shows it pending, with the preview from the ticket.
+  // The poll endpoint shows it pending, and never the approval summary (CORE-14): the page the
+  // person approves on shows the title, the requester doesn't get it.
   const poll = await page.request.get(body.resume.poll);
-  expect(await poll.json()).toMatchObject({
-    state: "pending",
-    action: "submit_application",
-    preview: { title: "Winter Lights Walk" },
-  });
+  const status = await poll.json();
+  expect(status).toMatchObject({ state: "pending", action: "submit_application" });
+  expect(status).not.toHaveProperty("preview");
 
   // Still a draft.
   const app = await page.request.get(`/api/applications/${DRAFT}`).then((r) => r.json());
@@ -90,6 +89,17 @@ test("another user can't read the ticket status", async ({ browser }) => {
       data: { declaration: "on" },
     })
     .then((r) => r.json());
+
+  // The requester's own status has the ticket's state but never the approval summary (CORE-14).
+  const own = await demo.request.get(`/api/hitl/${gated.ticket_id}`);
+  expect(own.status()).toBe(200);
+  expect(Object.keys(await own.json()).sort()).toEqual([
+    "action",
+    "expires_at",
+    "reason",
+    "state",
+    "ticket_id",
+  ]);
 
   const second = await browser.newPage();
   await clearLoginLock(SECOND.email);

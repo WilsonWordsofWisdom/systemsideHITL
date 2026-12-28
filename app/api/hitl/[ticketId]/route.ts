@@ -20,7 +20,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/hitl/[ticke
       action: ticket.action,
       expires_at: ticket.expiresAt.toISOString(),
       reason: ticket.rejectReason,
-      preview: ticket.payloadPreview,
+      // No summary here: the requester must never see what the approval page shows (CORE-14).
     },
     { headers: { "Cache-Control": "no-store" } },
   );
